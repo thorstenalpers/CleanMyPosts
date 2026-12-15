@@ -10,6 +10,7 @@
 
 import type { Platform } from '$lib/engine/protocol';
 import { MAX_DELETE_ROUNDS } from '$lib/actions';
+import { inSameAccount } from '$lib/engine/youtube/account';
 import { browser, type TabChangeInfo } from './browser';
 import {
 	DEFAULT_SETTINGS,
@@ -240,8 +241,11 @@ async function runNext(): Promise<void> {
 		return;
 	}
 
-	const url = await resolveTargetUrl(state.platform, action, state.userName ?? '');
-	if (!url) throw new Error(`unknown action "${state.platform}:${action}"`);
+	const target = await resolveTargetUrl(state.platform, action, state.userName ?? '');
+	if (!target) throw new Error(`unknown action "${state.platform}:${action}"`);
+	// youtube.com is out of reach here, so only an account My Activity names in its address carries over.
+	const here = (await browser.tabs.get(state.tabId).catch(() => undefined))?.url;
+	const url = here ? inSameAccount(target, here) : target;
 
 	const timeouts = await getTimeouts();
 	await navigate(state.tabId, url);

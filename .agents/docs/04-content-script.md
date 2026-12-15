@@ -165,12 +165,18 @@ item to act on. The host does not poll `isEmpty` and does not reload between rou
 
 The host builds the target URL before navigating, using the platform and action:
 
-| Platform | Action    | URL                                                              |
-| -------- | --------- | ---------------------------------------------------------------- |
-| X        | posts     | `https://x.com/search?q=from%3A{user}&src=typed_query`           |
-| X        | replies   | `https://x.com/{user}/with_replies`                              |
-| X        | reposts   | `https://x.com/{user}`                                           |
-| X        | likes     | `https://x.com/{user}/likes`                                     |
-| X        | following | `https://x.com/{user}/following`                                 |
-| YouTube  | comments  | `https://myactivity.google.com/page?hl=en&page=youtube_comments` |
-| YouTube  | likes     | `https://www.youtube.com/playlist?list=LL`                       |
+| Platform | Action    | URL                                                        |
+| -------- | --------- | ---------------------------------------------------------- |
+| X        | posts     | `https://x.com/search?q=from%3A{user}&src=typed_query`     |
+| X        | replies   | `https://x.com/{user}/with_replies`                        |
+| X        | reposts   | `https://x.com/{user}`                                     |
+| X        | likes     | `https://x.com/{user}/likes`                               |
+| X        | following | `https://x.com/{user}/following`                           |
+| YouTube  | comments  | `https://myactivity.google.com/page?page=youtube_comments` |
+| YouTube  | likes     | `https://myactivity.google.com/page?page=youtube_likes`    |
+
+With several Google accounts signed in, a My Activity URL without an account index opens the
+first account, not the one the user switched to. The page finishes the URL before the host
+navigates: `window.__cmp.inSameAccount` adds `authuser` from the current address (`authuser`
+or `/u/N/`) or, on youtube.com, from `ytcfg`'s `SESSION_INDEX`. The extension cannot read
+youtube.com, so there only an index in My Activity's own address carries over.

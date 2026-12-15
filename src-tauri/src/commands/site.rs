@@ -74,6 +74,13 @@ fn urlencoding_minimal(input: &str) -> String {
         .collect()
 }
 
+/// The url as the page finishes it. With several Google accounts signed in, only the page knows
+/// which one the user is on; see `src/lib/engine/youtube/account.ts`.
+fn in_same_account(url: &str) -> String {
+    let url = json!(url);
+    format!("(window.__cmp?.inSameAccount?.({url}) ?? {url})")
+}
+
 fn engine_action(action: &str) -> Option<&'static str> {
     match action {
         "deletePosts" => Some("deletePosts"),
@@ -127,7 +134,10 @@ pub fn navigate(app: &AppHandle, params: &Value) -> Result<Value> {
     let site = app
         .get_webview(crate::site_webview_label(platform))
         .ok_or_else(|| Error::Site("site webview is gone".into()))?;
-    site.eval(format!("window.location.assign({});", json!(url)))?;
+    site.eval(format!(
+        "window.location.assign({});",
+        in_same_account(&url)
+    ))?;
     // The action, not the url: the address carries the user's handle, and this line is read
     // by the assistant and can travel into a public bug report.
     crate::bridge::log(
@@ -448,8 +458,8 @@ pub async fn run_action(app: AppHandle, params: &Value) -> Result<Value> {
             // the page it already needs navigates nowhere and would otherwise sit there live.
             site.eval(format!(
                 "window.__cmp?.shield(true); \
-                 if (window.location.href !== {u}) window.location.assign({u});",
-                u = json!(url)
+                 {{ const u = {}; if (window.location.href !== u) window.location.assign(u); }}",
+                in_same_account(&url)
             ))?;
         }
         crate::bridge::log(

@@ -76,8 +76,8 @@ async function waitUntil(check: () => boolean, budgetMs: number, pollMs = 150): 
 	return check();
 }
 
-function findConfirmButton(): HTMLElement | null {
-	for (const btn of document.querySelectorAll<HTMLElement>(siteConfig.youtube.confirmButton)) {
+function findConfirmButton(scope: ParentNode = document): HTMLElement | null {
+	for (const btn of scope.querySelectorAll<HTMLElement>(siteConfig.youtube.confirmButton)) {
 		if (btn.offsetParent === null) continue;
 		// The label lives in a span, except where the sheet does not use one — then the button's
 		// own text is the label. A generated class used to pick the span out; it no longer can.
@@ -86,6 +86,88 @@ function findConfirmButton(): HTMLElement | null {
 		if (matchesAny(label ?? '', siteConfig.youtube.confirmDeleteText)) return btn;
 	}
 	return null;
+}
+
+function findDeleteAllEntry(): HTMLElement | null {
+	for (const entry of document.querySelectorAll<HTMLElement>(siteConfig.youtube.deleteAll)) {
+		const text = `${entry.textContent ?? ''} ${entry.getAttribute('aria-label') ?? ''}`;
+		if (matchesAny(text, siteConfig.youtube.deleteAllText)) return entry;
+	}
+	return null;
+}
+
+/** The open sheet that asks to delete, as opposed to the side menu, which is a dialog too. */
+function findDeleteDialog(): HTMLElement | null {
+	for (const dialog of document.querySelectorAll<HTMLElement>(siteConfig.youtube.dialog)) {
+		if (findConfirmButton(dialog)) return dialog;
+	}
+	return null;
+}
+
+/** By the id the sheet itself names as its cancel button, so no wording is involved. */
+function cancelDialog(dialog: HTMLElement): void {
+	for (const id of (dialog.getAttribute('data-cancelids') ?? '').split(/[\s,]+/)) {
+		if (!id) continue;
+		for (const button of dialog.querySelectorAll<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)) {
+			if (button.offsetParent === null) continue;
+			clickWithCursor(button);
+			return;
+		}
+	}
+	dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+}
+
+function countDeleteButtons(): number {
+	let count = 0;
+	for (const button of document.querySelectorAll<HTMLButtonElement>(
+		siteConfig.youtube.deleteActivity
+	)) {
+		if (matchesAny(button.getAttribute('aria-label') ?? '', siteConfig.youtube.deleteActivityText))
+			count++;
+	}
+	return count;
+}
+
+/**
+ * The whole list in one request, through My Activity's own "delete all".
+ *
+ * Only when the sheet names the very list this page shows. The same menu entry on the main My
+ * Activity page empties every product of the account, and that sheet names no single list —
+ * so the page's own name for its list, repeated in the sheet, is what keeps this to the one
+ * list it was asked about. Anything else is cancelled, and the run goes on row by row.
+ *
+ * Answers with the rows that were loaded, which is fewer than went: the rest were never fetched.
+ */
+async function deleteAllAtOnce(): Promise<number> {
+	const name = document
+		.querySelector(siteConfig.youtube.collectionName)
+		?.getAttribute('data-activity-collection-name')
+		?.trim();
+	const entry = findDeleteAllEntry();
+	const loaded = countDeleteButtons();
+	if (!name || !entry || loaded === 0) return 0;
+
+	const { stepMs } = siteConfig.youtube.waits;
+	clickWithCursor(entry);
+	if (!(await waitUntil(() => findDeleteDialog() !== null, stepMs))) return 0;
+	const dialog = findDeleteDialog();
+	if (!dialog) return 0;
+
+	const named = [...dialog.querySelectorAll('strong')].some((s) =>
+		(s.textContent ?? '').includes(name)
+	);
+	const confirm = findConfirmButton(dialog);
+	if (!named || !confirm) {
+		postLog('warning', 'The delete-all sheet did not name this list; deleting row by row.');
+		cancelDialog(dialog);
+		await delay(500);
+		return 0;
+	}
+
+	clickWithCursor(confirm);
+	await waitUntil(() => countDeleteButtons() === 0, stepMs * 4);
+	postLog('info', 'My Activity deleted the whole list at once.');
+	return loaded;
 }
 
 async function clickDeleteButton(waitBetweenRetryDeleteAttempts: number): Promise<boolean> {
@@ -128,6 +210,12 @@ export const activityAction: DeleteActionDefinition = {
 	},
 
 	async run(params: RunParams): Promise<number> {
+		const all = await deleteAllAtOnce();
+		if (all > 0) {
+			postProgress(params.requestId, all);
+			return all;
+		}
+
 		let deletedCount = 0;
 		let failures = 0;
 		// Read once: a patch applied mid-run would change the terms the loop already started on.

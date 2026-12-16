@@ -38,10 +38,14 @@ jobs:
             echo "release=true" >> "$GITHUB_OUTPUT"
           fi
 
-  build:
+  # The GitHub release comes first and on its own, so a store that rejects an upload leaves it in
+  # place and only that store's job needs a re-run.
+  release:
     needs: check
     if: needs.check.outputs.release == 'true'
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
 
     env:
       MANIFEST_PATH: 'extension/manifest.json'
@@ -70,6 +74,7 @@ jobs:
         run: npm run check
 
       - name: Extract version
+        id: version
         shell: bash
         run: |
           version=$(node -p "require('./${MANIFEST_PATH}').version")
@@ -78,6 +83,7 @@ jobs:
             exit 1
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Build
         run: npm run build:extension
@@ -103,7 +109,6 @@ jobs:
       # `releases/latest/download/latest.json`, and an extension release taking that spot
       # leaves every installed app unable to find an update.
       - name: Create GitHub release
-        id: release
         uses: softprops/action-gh-release@v3
         with:
           tag_name: 'ext-v${{ env.VERSION }}'
@@ -114,28 +119,64 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      # Independent of the Firefox step: one store rejecting a version must not stop the other.
+  chrome:
+    needs: release
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.release.outputs.version }}
+    steps:
+      - name: Install Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Download the release zip
+        run: gh release download "ext-v$VERSION" --repo "${{ github.repository }}" --pattern "cleanmyposts-chrome-$VERSION.zip"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Publish to Chrome Web Store
-        if: ${{ !cancelled() && steps.release.outcome == 'success' }}
-        run: npx --yes chrome-webstore-upload-cli@3 upload --source "artifacts/cleanmyposts-chrome-$VERSION.zip" --auto-publish
+        run: npx --yes chrome-webstore-upload-cli@3 upload --source "cleanmyposts-chrome-$VERSION.zip" --auto-publish
         env:
           EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
           CLIENT_ID: ${{ secrets.CHROME_CLIENT_ID }}
           CLIENT_SECRET: ${{ secrets.CHROME_CLIENT_SECRET }}
           REFRESH_TOKEN: ${{ secrets.CHROME_REFRESH_TOKEN }}
 
+  firefox:
+    needs: release
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.release.outputs.version }}
+    steps:
+      - name: Checkout the release tag
+        uses: actions/checkout@v7
+        with:
+          ref: ext-v${{ needs.release.outputs.version }}
+
+      - name: Install Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Download the release zip
+        run: |
+          gh release download "ext-v$VERSION" --repo "${{ github.repository }}" --pattern "cleanmyposts-firefox-$VERSION.zip"
+          mkdir firefox && unzip -q "cleanmyposts-firefox-$VERSION.zip" -d firefox
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       # AMO requires the source of a minified build; extension/SOURCE.md is the reviewer's guide to it.
       # `--approval-timeout 0` submits and returns instead of waiting hours for the review.
       - name: Publish to Firefox Add-ons
-        if: ${{ !cancelled() && steps.release.outcome == 'success' }}
         run: |
-          git archive --format=zip -o artifacts/source.zip "ext-v$VERSION"
+          git archive --format=zip -o "$RUNNER_TEMP/source.zip" HEAD
           npx --yes web-ext@9 sign \
             --channel listed \
-            --source-dir dist/extension/firefox \
-            --artifacts-dir artifacts/amo \
+            --source-dir firefox \
+            --artifacts-dir "$RUNNER_TEMP/amo" \
             --ignore-files '**/*.map' \
-            --upload-source-code artifacts/source.zip \
+            --upload-source-code "$RUNNER_TEMP/source.zip" \
             --approval-timeout 0 \
             --api-key "$AMO_JWT_ISSUER" \
             --api-secret "$AMO_JWT_SECRET"

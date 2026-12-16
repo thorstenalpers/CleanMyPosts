@@ -1,5 +1,6 @@
 import { xActions, getUserName, getLoginStatus as getXLoginStatus } from './x';
 import { youTubeActions, getLoginStatus as getYouTubeLoginStatus } from './youtube';
+import { inSameAccount, youTubeSessionIndex } from './youtube/account';
 import { startConsentWatcher } from './consent';
 import { siteConfig } from './config';
 import {
@@ -109,6 +110,8 @@ const api: CmpApi = {
 		const isX = host === 'x.com' || host.endsWith('.x.com');
 		return isX ? getXLoginStatus() : getYouTubeLoginStatus();
 	},
+
+	inSameAccount: (target) => inSameAccount(target, window.location.href, youTubeSessionIndex()),
 
 	// Handed out, not copied: the host evaluates the user's patch against this object between
 	// page load and the run that follows, and the actions read it as they go.

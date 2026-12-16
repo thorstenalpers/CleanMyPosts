@@ -81,6 +81,15 @@ export interface SiteConfig {
 		deleteActivityText: string[];
 		/** The survey/feedback dialog that steals the next click. */
 		closeDialog: string;
+		/** "Delete all" in My Activity's side menu, narrowed by `deleteAllText`. */
+		deleteAll: string;
+		deleteAllText: string[];
+		/** Where a page names the list on it; the delete-all dialog has to repeat that name. */
+		collectionName: string;
+		/** A modal sheet, the delete-all question among them. */
+		dialog: string;
+		/** A modal that may stand in front of the list: "data deleted", which wants an "Ok". */
+		notice: string;
 		/** My Activity's confirmation sheet: the button, and the label inside it to read. */
 		confirmButton: string;
 		confirmLabel: string;
@@ -153,6 +162,14 @@ export const siteConfig: SiteConfig = {
 		deleteActivity: 'div[role="listitem"] button[aria-label], div[jscontroller] button[aria-label]',
 		deleteActivityText: [...DELETE_WORDS],
 		closeDialog: 'button[aria-label="Close this dialog"]',
+		// The menu is the only `nav` on the page, and "delete all" is the only entry in it that
+		// says delete.
+		deleteAll: 'nav a[role="link"]',
+		deleteAllText: [...DELETE_WORDS],
+		collectionName: '[data-activity-collection-name]',
+		dialog: '[role="dialog"]',
+		// "Data deleted", up after the first row goes. Modal, so it holds every row behind it.
+		notice: '[role="dialog"][aria-modal="true"]',
 		confirmButton: 'div[role="button"]',
 		// Was `span.Crf1o`. That class is generated and changed under us; the label is simply the
 		// text inside the button, and the button itself is the fallback when there is no span.

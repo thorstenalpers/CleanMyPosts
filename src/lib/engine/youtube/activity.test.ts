@@ -124,3 +124,130 @@ describe('activityAction.run', () => {
 		expect(spent).toBeLessThan(3000);
 	}, 20000);
 });
+
+describe('activityAction.run with delete all', () => {
+	beforeEach(() => {
+		window.chrome = {
+			webview: { postMessage: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() }
+		};
+	});
+
+	afterEach(() => {
+		document.body.innerHTML = '';
+	});
+
+	const params = { requestId: 'r1', waitAfterDelete: 1, waitBetweenRetryDeleteAttempts: 1 };
+
+	function page(sheetNames: string) {
+		document.body.innerHTML = `
+			<nav><a role="link">My Activity</a><a role="link">Delete all</a></nav>
+			<div data-activity-collection-name="Your YouTube likes">
+				<div role="listitem"><button aria-label="Delete activity item A"></button></div>
+				<div role="listitem"><button aria-label="Delete activity item B"></button></div>
+			</div>`;
+		for (const button of document.querySelectorAll('div[role="listitem"] button')) {
+			button.addEventListener('click', () => button.closest('div[role="listitem"]')?.remove());
+		}
+
+		const confirmed = vi.fn();
+		const cancelled = vi.fn();
+		document.querySelectorAll('nav a')[1]?.addEventListener('click', () => {
+			document.body.insertAdjacentHTML(
+				'beforeend',
+				`<div role="dialog" data-cancelids="c1">
+					<p>Delete all <strong>"${sheetNames}"</strong> activity?</p>
+					<div role="button" data-id="c1"><span>Cancel</span></div>
+					<div role="button" data-id="ok"><span>Delete</span></div>
+				</div>`
+			);
+			const dialog = document.querySelector('div[role="dialog"]');
+			dialog?.querySelector('[data-id="c1"]')?.addEventListener('click', () => {
+				cancelled();
+				dialog.remove();
+			});
+			dialog?.querySelector('[data-id="ok"]')?.addEventListener('click', () => {
+				confirmed();
+				dialog.remove();
+				for (const row of document.querySelectorAll('div[role="listitem"]')) row.remove();
+			});
+		});
+		return { confirmed, cancelled };
+	}
+
+	it('confirms when the sheet names the list on the page', async () => {
+		const { confirmed, cancelled } = page('Your YouTube likes');
+		const deletedCount = await activityAction.run(params);
+		expect(confirmed).toHaveBeenCalledOnce();
+		expect(cancelled).not.toHaveBeenCalled();
+		expect(deletedCount).toBe(2);
+	}, 20000);
+
+	// The same entry on the main My Activity page empties every product of the account.
+	it('cancels, and goes row by row, when the sheet names anything else', async () => {
+		const { confirmed, cancelled } = page('All activity');
+		const deletedCount = await activityAction.run(params);
+		expect(confirmed).not.toHaveBeenCalled();
+		expect(cancelled).toHaveBeenCalledOnce();
+		expect(deletedCount).toBe(2);
+	}, 20000);
+});
+
+describe('activityAction.run with the "data deleted" notice', () => {
+	beforeEach(() => {
+		window.chrome = {
+			webview: { postMessage: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() }
+		};
+	});
+
+	afterEach(() => {
+		document.body.innerHTML = '';
+	});
+
+	const params = { requestId: 'r1', waitAfterDelete: 1, waitBetweenRetryDeleteAttempts: 1 };
+
+	// Shaped like My Activity's: modal, a ✕ with a label, and an unlabelled "Ok".
+	it('answers the notice, and only counts rows that went', async () => {
+		document.body.innerHTML = `
+			<div role="listitem"><button aria-label="Delete activity item A"></button></div>
+			<div role="listitem"><button aria-label="Delete activity item B"></button></div>`;
+		const acknowledged = vi.fn();
+		let shown = false;
+		for (const button of document.querySelectorAll('div[role="listitem"] button')) {
+			button.addEventListener('click', () => {
+				const row = button.closest('div[role="listitem"]');
+				if (shown) {
+					row?.remove();
+					return;
+				}
+				shown = true;
+				document.body.insertAdjacentHTML(
+					'beforeend',
+					`<div role="dialog" aria-modal="true">
+						<button aria-label="Close dialog">close</button>
+						<p>Data deleted</p>
+						<button>Ok</button>
+					</div>`
+				);
+				const notice = document.querySelector<HTMLElement>('[role="dialog"]');
+				notice?.querySelector('button:not([aria-label])')?.addEventListener('click', () => {
+					acknowledged();
+					notice.remove();
+					row?.remove();
+				});
+			});
+		}
+
+		const deletedCount = await activityAction.run(params);
+
+		expect(acknowledged).toHaveBeenCalledOnce();
+		expect(deletedCount).toBe(2);
+	}, 20000);
+
+	it('stops, rather than counting, when a row will not go', async () => {
+		document.body.innerHTML = `<div role="listitem"><button aria-label="Delete activity item A"></button></div>`;
+
+		const deletedCount = await activityAction.run(params);
+
+		expect(deletedCount).toBe(0);
+	}, 30000);
+});

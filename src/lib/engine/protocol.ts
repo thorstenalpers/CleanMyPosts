@@ -94,6 +94,8 @@ export interface CmpApi {
 	isEmpty(platform: Platform, action: XAction | YouTubeAction): boolean;
 	getUserName(): string;
 	getLoginStatus(): string;
+	/** `target`, opened as the Google account this page is signed in as. See `youtube/account.ts`. */
+	inSameAccount(target: string): string;
 	/** Shows a result on the platform page — the only surface the app can reach while it shows. */
 	toast(message: string, kind: 'success' | 'info' | 'error'): void;
 	/**

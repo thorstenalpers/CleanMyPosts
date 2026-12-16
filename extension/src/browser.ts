@@ -50,6 +50,13 @@ interface BrowserApi {
 			removeListener(callback: TabListener): void;
 		};
 	};
+	scripting: {
+		executeScript<R>(injection: {
+			target: { tabId: number };
+			world: 'MAIN';
+			func: () => R;
+		}): Promise<{ result?: R }[]>;
+	};
 	storage: {
 		/** Cleared when the browser closes, and out of reach of content scripts. */
 		session: Area;

@@ -2,6 +2,7 @@ import {
 	clickWithCursor,
 	delay,
 	highlightElement,
+	isVisible,
 	postLog,
 	postProgress,
 	waitForByScrolling
@@ -117,6 +118,23 @@ function cancelDialog(dialog: HTMLElement): void {
 	dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 }
 
+/**
+ * Clears "data deleted", which My Activity puts up after the first row and which holds every
+ * row behind it until it is answered. Its one unlabelled button is "Ok", with "don't show this
+ * for 30 days" already ticked; the labelled one is the ✕, kept as the fallback.
+ */
+function dismissNotice(): boolean {
+	for (const notice of document.querySelectorAll<HTMLElement>(siteConfig.youtube.notice)) {
+		if (!isVisible(notice) || findConfirmButton(notice)) continue;
+		const buttons = [...notice.querySelectorAll<HTMLElement>('button')].filter(isVisible);
+		const answer = buttons.find((b) => !b.hasAttribute('aria-label')) ?? buttons[0];
+		if (!answer) continue;
+		clickWithCursor(answer);
+		return true;
+	}
+	return false;
+}
+
 function countDeleteButtons(): number {
 	let count = 0;
 	for (const button of document.querySelectorAll<HTMLButtonElement>(
@@ -165,6 +183,7 @@ async function deleteAllAtOnce(): Promise<number> {
 	}
 
 	clickWithCursor(confirm);
+	await waitUntil(() => dismissNotice() || countDeleteButtons() === 0, stepMs * 4);
 	await waitUntil(() => countDeleteButtons() === 0, stepMs * 4);
 	postLog('info', 'My Activity deleted the whole list at once.');
 	return loaded;
@@ -183,13 +202,16 @@ async function clickDeleteButton(waitBetweenRetryDeleteAttempts: number): Promis
 	if (!document.contains(deleteButton)) return true;
 
 	const { stepMs } = siteConfig.youtube.waits;
-	if (await waitUntil(() => findConfirmButton() !== null, stepMs)) {
+	const gone = () => !document.contains(deleteButton);
+	if (await waitUntil(() => findConfirmButton() !== null || dismissNotice() || gone(), stepMs)) {
 		const confirm = findConfirmButton();
 		if (confirm) clickWithCursor(confirm);
 	}
 
-	await waitUntil(() => !document.contains(deleteButton), stepMs);
-	return true;
+	await waitUntil(() => dismissNotice() || gone(), stepMs);
+	// A row still there was not deleted. Counting it anyway is how a modal turned one row into
+	// an endless run.
+	return waitUntil(gone, stepMs);
 }
 
 /**
@@ -236,6 +258,7 @@ export const activityAction: DeleteActionDefinition = {
 
 		while (failures < maxFailures) {
 			dismissSurveyBanner();
+			dismissNotice();
 
 			// Before the timeout, not after it: the page has already answered.
 			if (findDeleteButton() === null && pageSaysEmpty()) {

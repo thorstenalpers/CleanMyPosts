@@ -88,6 +88,8 @@ export interface SiteConfig {
 		collectionName: string;
 		/** A modal sheet, the delete-all question among them. */
 		dialog: string;
+		/** A modal that may stand in front of the list: "data deleted", which wants an "Ok". */
+		notice: string;
 		/** My Activity's confirmation sheet: the button, and the label inside it to read. */
 		confirmButton: string;
 		confirmLabel: string;
@@ -166,6 +168,8 @@ export const siteConfig: SiteConfig = {
 		deleteAllText: [...DELETE_WORDS],
 		collectionName: '[data-activity-collection-name]',
 		dialog: '[role="dialog"]',
+		// "Data deleted", up after the first row goes. Modal, so it holds every row behind it.
+		notice: '[role="dialog"][aria-modal="true"]',
 		confirmButton: 'div[role="button"]',
 		// Was `span.Crf1o`. That class is generated and changed under us; the label is simply the
 		// text inside the button, and the button itself is the fallback when there is no span.

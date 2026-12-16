@@ -191,3 +191,63 @@ describe('activityAction.run with delete all', () => {
 		expect(deletedCount).toBe(2);
 	}, 20000);
 });
+
+describe('activityAction.run with the "data deleted" notice', () => {
+	beforeEach(() => {
+		window.chrome = {
+			webview: { postMessage: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() }
+		};
+	});
+
+	afterEach(() => {
+		document.body.innerHTML = '';
+	});
+
+	const params = { requestId: 'r1', waitAfterDelete: 1, waitBetweenRetryDeleteAttempts: 1 };
+
+	// Shaped like My Activity's: modal, a ✕ with a label, and an unlabelled "Ok".
+	it('answers the notice, and only counts rows that went', async () => {
+		document.body.innerHTML = `
+			<div role="listitem"><button aria-label="Delete activity item A"></button></div>
+			<div role="listitem"><button aria-label="Delete activity item B"></button></div>`;
+		const acknowledged = vi.fn();
+		let shown = false;
+		for (const button of document.querySelectorAll('div[role="listitem"] button')) {
+			button.addEventListener('click', () => {
+				const row = button.closest('div[role="listitem"]');
+				if (shown) {
+					row?.remove();
+					return;
+				}
+				shown = true;
+				document.body.insertAdjacentHTML(
+					'beforeend',
+					`<div role="dialog" aria-modal="true">
+						<button aria-label="Close dialog">close</button>
+						<p>Data deleted</p>
+						<button>Ok</button>
+					</div>`
+				);
+				const notice = document.querySelector<HTMLElement>('[role="dialog"]');
+				notice?.querySelector('button:not([aria-label])')?.addEventListener('click', () => {
+					acknowledged();
+					notice.remove();
+					row?.remove();
+				});
+			});
+		}
+
+		const deletedCount = await activityAction.run(params);
+
+		expect(acknowledged).toHaveBeenCalledOnce();
+		expect(deletedCount).toBe(2);
+	}, 20000);
+
+	it('stops, rather than counting, when a row will not go', async () => {
+		document.body.innerHTML = `<div role="listitem"><button aria-label="Delete activity item A"></button></div>`;
+
+		const deletedCount = await activityAction.run(params);
+
+		expect(deletedCount).toBe(0);
+	}, 30000);
+});

@@ -11,8 +11,9 @@ use state::AppState;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Mutex;
 use tauri::{
-    webview::WebviewBuilder, window::WindowBuilder, LogicalPosition, LogicalSize, Manager,
-    WebviewUrl, WindowEvent,
+    webview::{NewWindowResponse, WebviewBuilder},
+    window::WindowBuilder,
+    LogicalPosition, LogicalSize, Manager, WebviewUrl, WindowEvent,
 };
 use tauri_plugin_window_state::{StateFlags, WindowExt};
 
@@ -462,7 +463,13 @@ fn layout_webviews(app: &tauri::AppHandle) {
 
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_opener::init())
+        // Its click script lands in the site webviews too, where it swallows every `_blank` link
+        // (Google's account switcher among them) for a command those pages may not call.
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        )
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri_plugin_window_state::Builder::new()
@@ -545,6 +552,7 @@ pub fn run() {
                         "x"
                     };
                     let handle = nav_handle.clone();
+                    let opener_handle = nav_handle.clone();
                     let built = site_window.add_child(
                         WebviewBuilder::new(
                             label,
@@ -557,6 +565,21 @@ pub fn run() {
                                 serde_json::json!({ "platform": platform, "url": url.as_str() }),
                             );
                             true
+                        })
+                        // A `_blank` link (Google's account switcher) would get a bare popup
+                        // window with no way back; it opens here instead. A sized
+                        // `window.open` is a sign-in popup that needs its opener, so it stays one.
+                        .on_new_window(move |url, features| {
+                            if features.size().is_some() {
+                                return NewWindowResponse::Allow;
+                            }
+                            let handle = opener_handle.clone();
+                            let _ = opener_handle.run_on_main_thread(move || {
+                                if let Some(site) = handle.get_webview(label) {
+                                    let _ = site.navigate(url);
+                                }
+                            });
+                            NewWindowResponse::Deny
                         })
                         .initialization_script_for_all_frames(site_init_script(auto_consent)),
                         LogicalPosition::new(size.width, f64::from(DEFAULT_HEADER_HEIGHT)),

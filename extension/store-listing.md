@@ -220,6 +220,24 @@ In local storage, kept between sessions: the user's own popup preferences — wh
 Neither ever holds a post, a comment, a video title or any other content from a page.
 ```
 
+**`activeTab`** — `using 456`
+
+```
+Used once per run, on a youtube.com tab the user has opened the popup on: it lets the extension read which of the user's signed-in Google accounts that tab is using.
+
+With several Google accounts signed in, My Activity opens the first one unless told otherwise, and YouTube keeps the account it is using inside the page, not in its address. Without this, the extension deletes the comments and likes of the wrong account.
+
+Nothing else on the page is read.
+```
+
+**`scripting`** — `using 379`
+
+```
+Runs the one read activeTab allows: a single line in the youtube.com tab that returns the index of the Google account it is signed in as (YouTube's own SESSION_INDEX value). It changes nothing on the page and reads nothing else from it.
+
+The delete loop itself does not use this: it runs from the content scripts declared in the manifest, on x.com and myactivity.google.com only.
+```
+
 **Host permissions** — `using 735`
 
 ```

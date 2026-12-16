@@ -10,7 +10,7 @@
 
 import type { Platform } from '$lib/engine/protocol';
 import { MAX_DELETE_ROUNDS } from '$lib/actions';
-import { inSameAccount } from '$lib/engine/youtube/account';
+import { inSameAccount, youTubeSessionIndex } from '$lib/engine/youtube/account';
 import { browser, type TabChangeInfo } from './browser';
 import {
 	DEFAULT_SETTINGS,
@@ -211,6 +211,30 @@ async function readHandle(tabId: number, budgetMs = 15000): Promise<string> {
 	throw new NotSignedIn('x');
 }
 
+/**
+ * The Google account a youtube.com tab is signed in as, which YouTube keeps in `ytcfg` and out of
+ * its address. Opening the popup lends the extension that tab (`activeTab`) until it navigates,
+ * so this has to be read before the tab is driven to My Activity.
+ */
+async function readSessionIndex(tabId: number): Promise<string | undefined> {
+	try {
+		const [injection] = await browser.scripting.executeScript({
+			target: { tabId },
+			world: 'MAIN',
+			func: youTubeSessionIndex
+		});
+		return injection?.result === undefined ? undefined : String(injection.result);
+	} catch {
+		return undefined;
+	}
+}
+
+/** `target`, opened as the account the tab is on now or was on when the popup opened. */
+async function inTabAccount(tabId: number, target: string, sessionIndex?: string): Promise<string> {
+	const here = (await browser.tabs.get(tabId).catch(() => undefined))?.url;
+	return here ? inSameAccount(target, here, sessionIndex) : target;
+}
+
 /** Sets the queue up and starts it. One action or seven is the same path. */
 async function start(platform: Platform, actions: Action[]): Promise<void> {
 	// Read before the reset below wipes it. `||`, not `??`: a YouTube run stores the empty
@@ -221,8 +245,17 @@ async function start(platform: Platform, actions: Action[]): Promise<void> {
 
 	const tabId = await openTab(platform);
 	const userName = platform === 'x' ? known || (await readHandle(tabId)) : '';
+	const sessionIndex = platform === 'youtube' ? await readSessionIndex(tabId) : undefined;
 
-	await setState({ ...IDLE, status: 'preparing', platform, tabId, userName, queue: actions });
+	await setState({
+		...IDLE,
+		status: 'preparing',
+		platform,
+		tabId,
+		userName,
+		sessionIndex,
+		queue: actions
+	});
 	await runNext();
 }
 
@@ -243,9 +276,7 @@ async function runNext(): Promise<void> {
 
 	const target = await resolveTargetUrl(state.platform, action, state.userName ?? '');
 	if (!target) throw new Error(`unknown action "${state.platform}:${action}"`);
-	// youtube.com is out of reach here, so only an account My Activity names in its address carries over.
-	const here = (await browser.tabs.get(state.tabId).catch(() => undefined))?.url;
-	const url = here ? inSameAccount(target, here) : target;
+	const url = await inTabAccount(state.tabId, target, state.sessionIndex);
 
 	const timeouts = await getTimeouts();
 	await navigate(state.tabId, url);
@@ -303,10 +334,11 @@ async function show(platform: Platform, action: Action): Promise<void> {
 		userName = known ?? '';
 	}
 
-	const url = await resolveTargetUrl(platform, action, userName);
-	if (!url) throw new Error(`unknown action "${platform}:${action}"`);
+	const target = await resolveTargetUrl(platform, action, userName);
+	if (!target) throw new Error(`unknown action "${platform}:${action}"`);
+	const sessionIndex = platform === 'youtube' ? await readSessionIndex(tabId) : undefined;
 
-	await navigate(tabId, url);
+	await navigate(tabId, await inTabAccount(tabId, target, sessionIndex));
 	await setState({ ...IDLE, platform, action, tabId, userName });
 }
 

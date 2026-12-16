@@ -42,6 +42,8 @@ export interface RunState {
 	 * is navigating back to x.com/home before every one of the five actions to read it again.
 	 */
 	userName?: string;
+	/** The Google account a youtube.com tab was signed in as, for My Activity to open as. */
+	sessionIndex?: string;
 	/**
 	 * The platform that turned out not to be signed in.
 	 *

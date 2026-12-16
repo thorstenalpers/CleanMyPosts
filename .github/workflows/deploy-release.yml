@@ -1,7 +1,10 @@
 name: 'Deploy Release'
 
 on:
-  workflow_dispatch: # manual trigger
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['release-notes/v*.md']
 
 permissions:
   contents: write
@@ -10,7 +13,37 @@ permissions:
   id-token: write
 
 jobs:
+  # A notes file merged to main is the request to release; this skips a version already out,
+  # so fixing an old notes file or a manual re-run does not fail on the existing tag.
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.check.outputs.release }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: main
+
+      - name: Check for an unreleased version
+        id: check
+        shell: bash
+        run: |
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+            echo "::notice::v$version is already released, nothing to do."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          elif [ ! -f "release-notes/v$version.md" ]; then
+            echo "::warning::release-notes/v$version.md is missing, so $version is not released."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
+    needs: check
+    if: needs.check.outputs.release == 'true'
     runs-on: windows-latest
 
     env:

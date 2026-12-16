@@ -12,6 +12,7 @@
 
 export interface Tab {
 	id?: number;
+	/** Only for tabs on a host permission or under the `activeTab` grant: there is no `tabs` permission. */
 	url?: string;
 }
 

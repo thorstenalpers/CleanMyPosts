@@ -196,17 +196,8 @@ One field each, 1000 characters each — and **one field for all host permission
 not one per host. Each has to say what breaks without the permission; a restatement of its name
 is what gets a version rejected.
 
-**`tabs`** — `using 729`
-
-```
-Used to find the tab to work in, to drive it to the list being emptied, and to reload it.
-
-Reloading happens in two cases: when the user presses Stop, which is what ends a run — the delete loop runs inside the page, and taking the page away is the only way to interrupt it — and when an action has to run a second time on a freshly loaded page, because both platforms leave rows on screen that they have already removed.
-
-That second reload needs the tab's current address to compare against the target. Navigating a tab to the address it already shows may start no load at all, and the extension would then wait forever for one to finish.
-
-No browsing history is read, and no tab other than the one being worked in is looked at.
-```
+There is no `tabs` field: the extension does not request it. A tab's address is readable
+without it on hosts the extension already has, and Chrome rejected 1.2.0 for asking anyway.
 
 **`storage`** — `using 767`
 
@@ -325,8 +316,8 @@ site. The extension never reads, copies or transmits it.
 PERMISSIONS
 
 - storage: the two things above.
-- tabs: to find the tab to work in, drive it to the list being emptied, and reload it.
-  No browsing history is read and no other tab is looked at.
+- activeTab and scripting: on a youtube.com tab you open the popup on, to read which of
+  your signed-in Google accounts it uses. Nothing else on the page is read.
 - Access to x.com and myactivity.google.com: the pages the items are on. Nowhere else.
 
 No part of what the extension runs is fetched at runtime. Everything is in the package you

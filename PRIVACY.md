@@ -1,7 +1,7 @@
 # Privacy Policy
 
 **CleanMyPosts** — desktop app and browser extension
-Last updated: 2026-08-12
+Last updated: 2026-12-16
 
 ## The short version
 
@@ -60,10 +60,12 @@ not part of the browser extension.
 ## Permissions, and why each one exists
 
 - **`storage`** — the run progress described above. Nothing else is written.
-- **`tabs`** — to find the tab to work in and to drive it to the list being emptied.
-- **Access to `x.com`, `www.youtube.com` and `myactivity.google.com`** — these are the pages
-  the items live on. Deleting a YouTube comment happens on Google My Activity, which is why
-  that third host is there. The extension runs on no other site.
+- **`activeTab` and `scripting`** — on a youtube.com tab you open the popup on, to read which
+  of your signed-in Google accounts that tab uses, so the right account's items are deleted.
+  Nothing else on the page is read, and no other tab is touched.
+- **Access to `x.com` and `myactivity.google.com`** — these are the pages the items live on.
+  Deleting a YouTube comment happens on Google My Activity, which is why that second host is
+  there. The extension runs on no other site.
 
 ## No remote code
 

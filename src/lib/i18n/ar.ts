@@ -262,8 +262,7 @@ export const ar: Record<MessageKey, string> = {
 	'info.troubleshooting.description': 'الأعطال التي تتكرر باستمرار، وما العمل في كل حالة.',
 
 	'settings.general': 'عام',
-	'settings.general.description':
-		'ما الصفحات التي يقدّمها التطبيق. إخفاء منصة لا يسجّل خروجك منها.',
+	'settings.general.description': 'ما الصفحات التي يقدّمها التطبيق. إخفاء منصة لا يسجّل خروجك منها.',
 	'settings.notifications': 'الإشعارات',
 	'settings.notifications.description': 'رسالة قصيرة عند انتهاء التشغيل. تختفي وحدها بعد ثانية.',
 	'settings.autoConsent': 'إغلاق لافتات الكوكيز',

@@ -18,8 +18,7 @@ export const hi: Record<MessageKey, string> = {
 
 	'site.signedIn': 'साइन इन है',
 	'site.signedOut': 'साइन इन नहीं है',
-	'site.signInHint':
-		'सफ़ाई शुरू करने के लिए इस पैनल के बगल वाले ब्राउज़र में {platform} पर साइन इन करें।',
+	'site.signInHint': 'सफ़ाई शुरू करने के लिए इस पैनल के बगल वाले ब्राउज़र में {platform} पर साइन इन करें।',
 
 	'action.show': '{label} दिखाएँ',
 	'action.delete': 'सभी {label} हटाएँ',
@@ -40,8 +39,7 @@ export const hi: Record<MessageKey, string> = {
 	'assistant.effort.high': 'विस्तृत',
 	'assistant.model': 'मॉडल',
 	'assistant.model.default': 'प्रदाता का डिफ़ॉल्ट',
-	'assistant.panel.empty':
-		'साथ वाले पृष्ठ के लिए योजना माँगें — क्या हटाना है और उनमें से एक कैसे जाता है।',
+	'assistant.panel.empty': 'साथ वाले पृष्ठ के लिए योजना माँगें — क्या हटाना है और उनमें से एक कैसे जाता है।',
 	'assistant.noSource.short': 'कोई स्रोत नहीं',
 
 	'assistant.plan.save': 'क्रिया के रूप में रखें',
@@ -74,8 +72,7 @@ export const hi: Record<MessageKey, string> = {
 	'plural.likedVideos': 'पसंद किए गए वीडियो',
 
 	'confirm.title': 'सभी {plural} हटाएँ?',
-	'confirm.description':
-		'इससे {platform} पर आपके सभी {plural} हट जाएँगे। इसे पहले जैसा नहीं किया जा सकता।',
+	'confirm.description': 'इससे {platform} पर आपके सभी {plural} हट जाएँगे। इसे पहले जैसा नहीं किया जा सकता।',
 	'confirm.confirm': 'हटाएँ',
 	'confirm.cancel': 'रद्द करें',
 
@@ -172,8 +169,7 @@ export const hi: Record<MessageKey, string> = {
 	'settings.timing.betweenDeletes.description':
 		'हर हटाई गई चीज़ के बाद ठहराव। ऑटोमेशन पहचान के ख़िलाफ़ मुख्य ब्रेक।',
 	'settings.timing.betweenRetries': 'दो प्रयासों के बीच',
-	'settings.timing.betweenRetries.description':
-		'जो चीज़ ग़ायब नहीं हुई, उसे दोबारा आज़माने से पहले ठहराव।',
+	'settings.timing.betweenRetries.description': 'जो चीज़ ग़ायब नहीं हुई, उसे दोबारा आज़माने से पहले ठहराव।',
 
 	'settings.assistant': 'सहायक',
 	'settings.assistant.description':
@@ -208,8 +204,7 @@ export const hi: Record<MessageKey, string> = {
 	'assistant.title': 'सहायक',
 	'assistant.subtitle': 'यह ऐप क्या करता है और लॉग क्या कहता है, इस बारे में सवाल।',
 	'assistant.placeholder.patch': 'मेरे पेज पर मेन्यू में «पसंद किए गए वीडियो से हटाएँ» लिखा है',
-	'assistant.placeholder.report':
-		'तीन वीडियो के बाद लाइक हटाना रुक गया और मेन्यू अपने आप बंद हो गया',
+	'assistant.placeholder.report': 'तीन वीडियो के बाद लाइक हटाना रुक गया और मेन्यू अपने आप बंद हो गया',
 	'assistant.placeholder': '12 पोस्ट क्यों नहीं हटीं?',
 	'assistant.ask': 'पूछें',
 	'assistant.asking': 'पूछा जा रहा है…',
@@ -271,8 +266,7 @@ export const hi: Record<MessageKey, string> = {
 	'settings.general.description':
 		'ऐप कौन-से पेज देता है। किसी प्लेटफ़ॉर्म को छिपाने से आप उससे साइन आउट नहीं होते।',
 	'settings.notifications': 'सूचनाएँ',
-	'settings.notifications.description':
-		'दौर ख़त्म होने पर एक छोटा संदेश। एक सेकंड बाद अपने आप चला जाता है।',
+	'settings.notifications.description': 'दौर ख़त्म होने पर एक छोटा संदेश। एक सेकंड बाद अपने आप चला जाता है।',
 	'settings.autoConsent': 'कुकी बैनर हटाएँ',
 	'settings.autoConsent.description':
 		'सहमति बैनर अपने आप बंद करें, और जहाँ बैनर मना करने वाला बटन देता है, वही दबाएँ।',

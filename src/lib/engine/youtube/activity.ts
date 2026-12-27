@@ -154,6 +154,9 @@ function countDeleteButtons(): number {
  * so the page's own name for its list, repeated in the sheet, is what keeps this to the one
  * list it was asked about. Anything else is cancelled, and the run goes on row by row.
  *
+ * Throws while the sheet may still be open or on its way: the row loop confirms the first
+ * "Delete" it finds in the document, and that would be this one.
+ *
  * Answers with the rows that were loaded, which is fewer than went: the rest were never fetched.
  */
 async function deleteAllAtOnce(): Promise<number> {
@@ -167,18 +170,25 @@ async function deleteAllAtOnce(): Promise<number> {
 
 	const { stepMs } = siteConfig.youtube.waits;
 	clickWithCursor(entry);
-	if (!(await waitUntil(() => findDeleteDialog() !== null, stepMs))) return 0;
+	await waitUntil(() => findDeleteDialog() !== null, stepMs);
 	const dialog = findDeleteDialog();
-	if (!dialog) return 0;
+	if (!dialog) {
+		throw new Error('The delete-all sheet did not open in time, so the run was stopped.');
+	}
 
 	const named = [...dialog.querySelectorAll('strong')].some((s) =>
 		(s.textContent ?? '').includes(name)
 	);
 	const confirm = findConfirmButton(dialog);
 	if (!named || !confirm) {
-		postLog('warning', 'The delete-all sheet did not name this list; deleting row by row.');
 		cancelDialog(dialog);
 		await delay(500);
+		if (!(await waitUntil(() => findDeleteDialog() === null, stepMs))) {
+			throw new Error(
+				'The delete-all sheet did not name this list and would not close, so the run was stopped.'
+			);
+		}
+		postLog('warning', 'The delete-all sheet did not name this list; deleting row by row.');
 		return 0;
 	}
 

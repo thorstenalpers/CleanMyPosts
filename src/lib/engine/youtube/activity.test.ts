@@ -192,6 +192,65 @@ describe('activityAction.run with delete all', () => {
 	}, 20000);
 });
 
+describe('activityAction.run with a delete-all sheet it may not confirm', () => {
+	beforeEach(() => {
+		window.chrome = {
+			webview: { postMessage: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() }
+		};
+	});
+
+	afterEach(() => {
+		document.body.innerHTML = '';
+	});
+
+	const params = { requestId: 'r1', waitAfterDelete: 1, waitBetweenRetryDeleteAttempts: 1 };
+
+	// The row stays on its click, as one that asks to be confirmed does: that is what sends the
+	// row loop looking for a "Delete" anywhere in the document.
+	function page(sheetDelayMs: number) {
+		document.body.innerHTML = `
+			<nav><a role="link">Delete all</a></nav>
+			<div data-activity-collection-name="Your YouTube likes">
+				<div role="listitem"><button aria-label="Delete activity item A"></button></div>
+			</div>`;
+
+		const confirmed = vi.fn();
+		const opened = new Promise<void>((resolve) => {
+			document.querySelector('nav a')?.addEventListener('click', () => {
+				setTimeout(() => {
+					document.body.insertAdjacentHTML(
+						'beforeend',
+						`<div role="dialog">
+							<p>Delete all <strong>"All activity"</strong> activity?</p>
+							<div role="button"><span>Cancel</span></div>
+							<div role="button" data-id="ok"><span>Delete</span></div>
+						</div>`
+					);
+					document.querySelector('[data-id="ok"]')?.addEventListener('click', confirmed);
+					resolve();
+				}, sheetDelayMs);
+			});
+		});
+		return { confirmed, opened };
+	}
+
+	it('ends the run when the sheet opens too late to be checked', async () => {
+		const { confirmed, opened } = page(siteConfig.youtube.waits.stepMs + 500);
+		const outcome = await activityAction.run(params).catch((error: unknown) => error);
+		await opened;
+		expect(confirmed).not.toHaveBeenCalled();
+		expect(outcome).toBeInstanceOf(Error);
+	}, 30000);
+
+	it('ends the run when the sheet names anything else and will not close', async () => {
+		const { confirmed } = page(0);
+		const outcome = await activityAction.run(params).catch((error: unknown) => error);
+		expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+		expect(confirmed).not.toHaveBeenCalled();
+		expect(outcome).toBeInstanceOf(Error);
+	}, 30000);
+});
+
 describe('activityAction.run with the "data deleted" notice', () => {
 	beforeEach(() => {
 		window.chrome = {

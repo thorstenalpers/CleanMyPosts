@@ -206,9 +206,9 @@
 							aria-label={t('settings.assistant.source')}
 							class="flex h-8 w-full cursor-pointer items-center gap-2 rounded-md border border-border px-2.5 text-xs transition-colors duration-150 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 						>
-							<span class="flex-1 truncate text-start"
-								>{activeSource?.label ?? t('assistant.noSource.short')}</span
-							>
+							<span class="flex-1 truncate text-start">
+								{activeSource?.label ?? t('assistant.noSource.short')}
+							</span>
 							<ChevronDownIcon class="size-3.5 text-muted-foreground" />
 						</button>
 					{/snippet}

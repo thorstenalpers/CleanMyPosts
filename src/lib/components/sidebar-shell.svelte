@@ -105,9 +105,9 @@
 		{#if expanded}
 			<span class="flex min-w-0 flex-col leading-none">
 				<span class="truncate text-[13px] font-semibold tracking-tight">CleanMyPosts</span>
-				<span class="truncate pt-0.5 text-[10px] text-sidebar-foreground/60"
-					>{t('app.tagline')}</span
-				>
+				<span class="truncate pt-0.5 text-[10px] text-sidebar-foreground/60">
+					{t('app.tagline')}
+				</span>
 			</span>
 		{/if}
 	</div>

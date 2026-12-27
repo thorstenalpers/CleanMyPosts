@@ -170,7 +170,7 @@ async function deleteAllAtOnce(): Promise<number> {
 
 	const { stepMs } = siteConfig.youtube.waits;
 	clickWithCursor(entry);
-	await waitUntil(() => findDeleteDialog() !== null, stepMs);
+	await waitUntil(() => findDeleteDialog() !== null, stepMs * 4);
 	const dialog = findDeleteDialog();
 	if (!dialog) {
 		throw new Error('The delete-all sheet did not open in time, so the run was stopped.');

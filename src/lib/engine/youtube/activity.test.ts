@@ -138,7 +138,7 @@ describe('activityAction.run with delete all', () => {
 
 	const params = { requestId: 'r1', waitAfterDelete: 1, waitBetweenRetryDeleteAttempts: 1 };
 
-	function page(sheetNames: string) {
+	function page(sheetNames: string, sheetDelayMs = 0) {
 		document.body.innerHTML = `
 			<nav><a role="link">My Activity</a><a role="link">Delete all</a></nav>
 			<div data-activity-collection-name="Your YouTube likes">
@@ -151,7 +151,7 @@ describe('activityAction.run with delete all', () => {
 
 		const confirmed = vi.fn();
 		const cancelled = vi.fn();
-		document.querySelectorAll('nav a')[1]?.addEventListener('click', () => {
+		const openSheet = () => {
 			document.body.insertAdjacentHTML(
 				'beforeend',
 				`<div role="dialog" data-cancelids="c1">
@@ -170,7 +170,10 @@ describe('activityAction.run with delete all', () => {
 				dialog.remove();
 				for (const row of document.querySelectorAll('div[role="listitem"]')) row.remove();
 			});
-		});
+		};
+		document
+			.querySelectorAll('nav a')[1]
+			?.addEventListener('click', () => setTimeout(openSheet, sheetDelayMs));
 		return { confirmed, cancelled };
 	}
 
@@ -179,6 +182,13 @@ describe('activityAction.run with delete all', () => {
 		const deletedCount = await activityAction.run(params);
 		expect(confirmed).toHaveBeenCalledOnce();
 		expect(cancelled).not.toHaveBeenCalled();
+		expect(deletedCount).toBe(2);
+	}, 20000);
+
+	it('still confirms when a slow connection opens the sheet late', async () => {
+		const { confirmed } = page('Your YouTube likes', siteConfig.youtube.waits.stepMs * 2);
+		const deletedCount = await activityAction.run(params);
+		expect(confirmed).toHaveBeenCalledOnce();
 		expect(deletedCount).toBe(2);
 	}, 20000);
 
@@ -235,7 +245,7 @@ describe('activityAction.run with a delete-all sheet it may not confirm', () => 
 	}
 
 	it('ends the run when the sheet opens too late to be checked', async () => {
-		const { confirmed, opened } = page(siteConfig.youtube.waits.stepMs + 500);
+		const { confirmed, opened } = page(siteConfig.youtube.waits.stepMs * 4 + 500);
 		const outcome = await activityAction.run(params).catch((error: unknown) => error);
 		await opened;
 		expect(confirmed).not.toHaveBeenCalled();

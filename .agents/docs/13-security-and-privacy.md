@@ -48,12 +48,16 @@ in a store this project would then be responsible for.
 
    Asking for an action plan adds one more part, because a plan is a selector and a selector
    cannot be written against a page nobody has seen. What goes is a skeleton produced by
-   `src/lib/engine/structure.ts`: tag names, `data-testid`, roles, ids, class lists, the state
-   attributes that decide whether a control is live, and the short label of an interactive
-   element. What does not go: every text node that is not such a label, every `href` and
-   `src`, and any label that matches a handle, an address, an email or a long opaque id —
-   dropped whole rather than patched, because a half-redacted string is one somebody would
-   have to check.
+   `src/lib/engine/structure.ts`: tag names, `data-testid`, `data-slot`,
+   `data-engagement-action`, `role`, `id`, `type`, class lists, the state attributes that decide
+   whether a control is live (`aria-haspopup`, `aria-pressed`, `aria-expanded`, `aria-checked`,
+   `aria-disabled`, `disabled`, `hidden`), the `data-icon` name of an icon, and the short label
+   of a button, a menu entry, a tab or a navigation link. What does not go: every text node that
+   is not such a label, what any other link says (a name, a title, an address), every `href` and
+   `src`, everything else about an icon, and any label or attribute value that matches a handle,
+   an address, an email or a long opaque id — dropped whole rather than patched, because a
+   half-redacted string is one somebody would have to check. Class names are not checked; they
+   are the platform's stylesheet.
 
    Three things make this defensible rather than a hole. The redaction runs **in the site
    webview**, so what it refuses never reaches the host process at all. It is attached to the

@@ -72,6 +72,22 @@ const posts = (page: Page) =>
 		[...document.querySelectorAll('[data-post]')].map((p) => p.getAttribute('data-post'))
 	);
 
+/** In a real browser, because an svg's tag name is lower-case there. */
+test('the page skeleton shows the markers and names nobody', async ({ page }) => {
+	await open(page);
+	await page.locator('[data-post="own-1"] button[aria-label="Mer"]').click();
+	await page.evaluate(() => window.__cmp!.readStructure('r1'));
+
+	const text = await page.evaluate(
+		() => (window as unknown as XWebWindow).__msgs.find((m) => m.type === 'probe')?.payload ?? ''
+	);
+	expect(text).toContain('data-engagement-action="like"');
+	expect(text).toContain('data-slot="xds-menu-trigger"');
+	expect(text).toContain('aria-haspopup="menu"');
+	expect(text).toContain('<svg data-icon="icon-trashcan">');
+	expect(text).not.toMatch(/testuser|brasil|stranger/);
+});
+
 for (const action of ['deletePosts', 'deleteReplies'] as const) {
 	test(`${action} takes the user's own and leaves everyone else's alone`, async ({ page }) => {
 		expect(await run(page, action)).toBe(2);

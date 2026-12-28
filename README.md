@@ -126,8 +126,8 @@ checked against a schema before anything runs — so a wrong answer can only ask
 delete engine could already do, and only on the platform's own pages. Nothing a model wrote is
 ever evaluated inside your signed-in session.
 
-Asking for a plan also sends a skeleton of the open page: tags, test ids and button labels,
-with every post, handle and address removed in the browser before it goes anywhere. The
+Asking for a plan also sends a skeleton of the open page: tags, test ids, icon names and
+button labels, with every post, handle and address removed in the browser before it goes anywhere. The
 preview is assembled from the same functions that build the request, so it cannot drift from
 what is actually sent. The settings list every plan you kept with the day you kept it, and the
 assistant can be switched off entirely.

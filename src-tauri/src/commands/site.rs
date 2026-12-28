@@ -295,8 +295,8 @@ pub async fn run_plan(app: AppHandle, params: &Value) -> Result<Value> {
 
 /// The page's own account of itself, redacted in the page before it is handed over.
 ///
-/// What comes back is a skeleton — tags, testids, roles, classes, and the short label of a
-/// control — with every text node that is not such a label already dropped by the time the
+/// What comes back is a skeleton — tags, testids, roles, classes, icon names, and the short
+/// label of a control — with every text node that is not such a label already dropped by the time the
 /// host sees it. The redaction is deliberately on the page's side of the wire: nothing that
 /// was refused there ever reaches this process, let alone a model.
 pub async fn read_structure(app: AppHandle, params: &Value) -> Result<Value> {

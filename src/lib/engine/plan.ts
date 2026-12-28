@@ -76,6 +76,13 @@ export function isAllowedUrl(url: string): boolean {
 const MAX_ROUNDS = 5000;
 const DEFAULT_WAIT = 5000;
 
+function isMatch(el: Element, target: Target): el is HTMLElement {
+	const wanted = target.text?.trim().toLowerCase();
+	return (
+		isVisible(el) && (wanted === undefined || (el.textContent ?? '').toLowerCase().includes(wanted))
+	);
+}
+
 /**
  * The one element a target names.
  *
@@ -95,13 +102,24 @@ export function findTarget(target: Target): HTMLElement | null {
 		return null;
 	}
 
-	const wanted = target.text?.trim().toLowerCase();
 	for (const match of matches) {
-		if (!isVisible(match)) continue;
-		if (wanted === undefined) return match;
-		if ((match.textContent ?? '').toLowerCase().includes(wanted)) return match;
+		if (isMatch(match, target)) return match;
 	}
 	return null;
+}
+
+/** The innermost thing a target names that this element is in, itself included. */
+function enclosing(el: Element, target: Target): HTMLElement | null {
+	let around: Element | null;
+	try {
+		around = el.closest(target.selector);
+	} catch {
+		return null;
+	}
+	while (around && !isMatch(around, target)) {
+		around = around.parentElement?.closest(target.selector) ?? null;
+	}
+	return around;
 }
 
 /**
@@ -119,12 +137,7 @@ export function countTargets(target: Target): number {
 		return 0;
 	}
 
-	const wanted = target.text?.trim().toLowerCase();
-	return matches.filter(
-		(match) =>
-			isVisible(match) &&
-			(wanted === undefined || (match.textContent ?? '').toLowerCase().includes(wanted))
-	).length;
+	return matches.filter((match) => isMatch(match, target)).length;
 }
 
 /**
@@ -165,7 +178,23 @@ function pressKey(el: EventTarget, key: string): void {
 	el.dispatchEvent(new KeyboardEvent('keyup', init));
 }
 
-async function runStep(step: PlanStep): Promise<boolean> {
+/** One pass over the steps. */
+interface Round {
+	steps: PlanStep[];
+	/** For each `waitGone`: the item, menu or dialog of its kind that was last clicked in. */
+	clickedIn: Map<PlanStep, HTMLElement>;
+}
+
+/** Has to run before the click: a row may drop the very button that would lead back to it. */
+function rememberWhereClicked(el: Element, round: Round): void {
+	for (const step of round.steps) {
+		if (step.step !== 'waitGone') continue;
+		const around = enclosing(el, step.target);
+		if (around) round.clickedIn.set(step, around);
+	}
+}
+
+async function runStep(step: PlanStep, round: Round): Promise<boolean> {
 	switch (step.step) {
 		case 'wait':
 			await delay(step.ms);
@@ -185,6 +214,7 @@ async function runStep(step: PlanStep): Promise<boolean> {
 			const el = findTarget(step.target);
 			if (!el) return false;
 			highlightElement(el);
+			rememberWhereClicked(el, round);
 			clickWithCursor(el, { pointerSequence: step.pointerSequence ?? false });
 			return true;
 		}
@@ -196,12 +226,16 @@ async function runStep(step: PlanStep): Promise<boolean> {
 				})) !== undefined
 			);
 
-		case 'waitGone':
-			return (
-				(await waitFor(() => findTarget(step.target) === null || undefined, {
-					maxWaitMs: step.maxWaitMs ?? DEFAULT_WAIT
-				})) !== undefined
-			);
+		case 'waitGone': {
+			// What was clicked, not everything like it: on a list, "nothing matches any more" is
+			// only true once the whole list is empty.
+			const { target } = step;
+			const item = round.clickedIn.get(step);
+			const isGone = item
+				? () => !item.isConnected || !item.matches(target.selector) || !isMatch(item, target)
+				: () => findTarget(target) === null;
+			return (await waitFor(isGone, { maxWaitMs: step.maxWaitMs ?? DEFAULT_WAIT })) !== undefined;
+		}
 
 		case 'type': {
 			const el = findTarget(step.target);
@@ -254,8 +288,9 @@ export function planAction(plan: ActionPlan): DeleteActionDefinition {
 			// One pass and no counting. Opening a page or dismissing a banner has nothing to
 			// empty, so the loop below would have no way to know it was finished.
 			if (plan.kind === 'once') {
+				const pass: Round = { steps: plan.steps, clickedIn: new Map() };
 				for (const step of plan.steps) {
-					if (await runStep(step)) continue;
+					if (await runStep(step, pass)) continue;
 					postLog('info', `The plan's "${step.step}" step found nothing; stopping.`);
 					return 0;
 				}
@@ -277,8 +312,9 @@ export function planAction(plan: ActionPlan): DeleteActionDefinition {
 				}
 
 				let completed = true;
+				const pass: Round = { steps: plan.steps, clickedIn: new Map() };
 				for (const step of plan.steps) {
-					if (await runStep(step)) continue;
+					if (await runStep(step, pass)) continue;
 					postLog('info', `The plan's "${step.step}" step found nothing; stopping.`);
 					completed = false;
 					break;

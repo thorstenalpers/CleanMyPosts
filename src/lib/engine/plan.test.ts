@@ -62,9 +62,11 @@ describe('running a plan', () => {
 
 	it('counts one for every round it completes and stops when the list is empty', async () => {
 		document.body.innerHTML = '<div class="item"></div><div class="item"></div>';
-		document.querySelectorAll('.item').forEach(visible);
 		// What the platform would do: the clicked row leaves the page.
-		document.body.addEventListener('click', (event) => (event.target as Element).remove());
+		document.querySelectorAll('.item').forEach((item) => {
+			visible(item);
+			item.addEventListener('click', () => item.remove());
+		});
 
 		const deleted = await planAction(removeOne).run(params);
 
@@ -117,6 +119,104 @@ describe('running a plan', () => {
 
 		await expect(run).resolves.toBe(0);
 		vi.useRealTimers();
+	});
+});
+
+/**
+ * `waitGone` used to ask whether anything on the page still matched. On a list that is only true
+ * once it is empty, so a plan that waited for its item stopped after the first and counted none.
+ */
+describe('waiting for what was clicked to go', () => {
+	beforeEach(() => {
+		document.body.innerHTML = '';
+	});
+
+	const later = (act: () => void) => setTimeout(act, 20);
+
+	it('waits for the item it clicked, not for the whole list', async () => {
+		document.body.innerHTML = '<button class="item"></button>'.repeat(3);
+		document.querySelectorAll('button').forEach((button) => {
+			visible(button);
+			button.addEventListener('click', () => later(() => button.remove()));
+		});
+
+		const deleted = await planAction({
+			target: { selector: '.item' },
+			steps: [
+				{ step: 'click', target: { selector: '.item' } },
+				{ step: 'waitGone', target: { selector: '.item' }, maxWaitMs: 1000 }
+			]
+		}).run(params);
+
+		expect(deleted).toBe(3);
+	}, 10000);
+
+	it('takes a toggle that no longer matches for gone', async () => {
+		document.body.innerHTML = '<button aria-pressed="true"></button>'.repeat(2);
+		document.querySelectorAll('button').forEach((button) => {
+			visible(button);
+			button.addEventListener('click', () =>
+				later(() => button.setAttribute('aria-pressed', 'false'))
+			);
+		});
+
+		const on = { selector: '[aria-pressed="true"]' };
+		const deleted = await planAction({
+			target: on,
+			steps: [
+				{ step: 'click', target: on },
+				{ step: 'waitGone', target: on, maxWaitMs: 1000 }
+			]
+		}).run(params);
+
+		expect(deleted).toBe(2);
+	}, 10000);
+
+	// The last click lands in a menu elsewhere on the page; the row is known from the first. The
+	// list around the rows matches as well, and never goes.
+	it('remembers the row through a menu, and the innermost one that matches', async () => {
+		document.body.innerHTML = `<div class="cell">${'<div class="cell"><button class="more"></button></div>'.repeat(2)}</div>`;
+		document.querySelectorAll('.cell,.more').forEach(visible);
+		document.querySelectorAll('.more').forEach((more) =>
+			more.addEventListener('click', () => {
+				const entry = document.createElement('i');
+				visible(entry);
+				entry.addEventListener('click', () => {
+					entry.remove();
+					later(() => more.parentElement?.remove());
+				});
+				document.body.append(entry);
+			})
+		);
+
+		const deleted = await planAction({
+			target: { selector: '.more' },
+			steps: [
+				{ step: 'click', target: { selector: '.more' } },
+				{ step: 'click', target: { selector: 'i' } },
+				{ step: 'waitGone', target: { selector: '.cell' }, maxWaitMs: 1000 }
+			]
+		}).run(params);
+
+		expect(deleted).toBe(2);
+	}, 10000);
+
+	it('still stops when the item it clicked stays', async () => {
+		document.body.innerHTML = '<button class="item"></button><button class="item"></button>';
+		document.querySelectorAll('button').forEach(visible);
+		let clicks = 0;
+		document.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => clicks++));
+
+		const deleted = await planAction({
+			target: { selector: '.item' },
+			steps: [
+				{ step: 'click', target: { selector: '.item' } },
+				{ step: 'waitGone', target: { selector: '.item' }, maxWaitMs: 300 }
+			]
+		}).run(params);
+
+		expect(deleted).toBe(0);
+		expect(clicks).toBe(1);
 	});
 });
 

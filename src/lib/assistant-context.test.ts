@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildPrompt, promptSections, toIssueUrl } from './assistant-context';
+import { buildPrompt, parseActionPlan, promptSections, toIssueUrl } from './assistant-context';
+import { planAction } from '$lib/engine/plan';
 import type { LogEntry } from '$lib/bridge/contract';
 
 function entry(message: string, level: LogEntry['level'] = 'info'): LogEntry {
@@ -200,6 +201,42 @@ describe('the page in the prompt', () => {
 		const noPlatform = buildPrompt('empty my likes', [], { language: 'English', mode: 'patch' });
 		expect(noPlatform).not.toContain('How the built-in actions do it');
 	});
+
+	// Whatever the example does is what comes back, so it has to do more than parse.
+	it('gives an example that empties a list of several, and switches nothing back on', async () => {
+		const prompt = buildPrompt('empty my likes', [], { language: 'English', mode: 'patch' });
+		const example = prompt.slice(
+			prompt.indexOf('A whole good answer for emptying a list:'),
+			prompt.indexOf('And one for opening a page')
+		);
+		const answer = parseActionPlan(example);
+		if ('error' in answer) throw new Error(answer.error);
+
+		document.body.innerHTML = ['true', 'false', 'true', 'true']
+			.map(
+				(on) => `<div data-engagement-action="like"><button aria-pressed="${on}"></button></div>`
+			)
+			.join('');
+		const likes = [...document.querySelectorAll('button')];
+		let given = 0;
+		for (const like of likes) {
+			like.getClientRects = () => [{}] as unknown as DOMRectList;
+			like.addEventListener('click', () => {
+				if (like.getAttribute('aria-pressed') === 'false') given++;
+				like.setAttribute('aria-pressed', 'false');
+			});
+		}
+
+		const removed = await planAction(answer.plan).run({
+			requestId: 'r1',
+			waitAfterDelete: 0,
+			waitBetweenRetryDeleteAttempts: 0
+		});
+		document.body.innerHTML = '';
+
+		expect(removed).toBe(3);
+		expect(given).toBe(0);
+	}, 20000);
 
 	/** The preview must be the request, not a summary of it — including the new sections. */
 	it('is in the preview exactly as it is in the request', () => {

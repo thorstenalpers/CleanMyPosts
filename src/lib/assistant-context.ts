@@ -223,6 +223,14 @@ function describePatchTask(): string {
 		'a message — the user asked for their own page to be changed, not for something to be',
 		'said in their name, and anything published under their handle is not yours to write.',
 		'',
+		'`waitGone` waits for what a click of this round landed in — the button itself, its row, a',
+		'dialog — to go or to stop matching. Where no click landed in anything it names, it waits',
+		'until nothing on the page matches.',
+		'',
+		'A toggle does the opposite once it is off. For a like, a repost or a follow the selector',
+		'has to match only the state that is switched on, such as `[aria-pressed="true"]`, or the',
+		'next round hands out again what this one took back.',
+		'',
 		'Ten steps at most, either way.',
 		'',
 		'Name elements by selector, and where a selector is not enough by the word the element',
@@ -240,10 +248,10 @@ function describePatchTask(): string {
 		JSON.stringify(
 			{
 				kind: 'loop',
-				target: { selector: '[data-testid="unlike"]' },
+				target: { selector: siteConfig.x.unlike },
 				steps: [
-					{ step: 'click', target: { selector: '[data-testid="unlike"]' } },
-					{ step: 'waitGone', target: { selector: '[data-testid="unlike"]' }, maxWaitMs: 5000 }
+					{ step: 'click', target: { selector: siteConfig.x.unlike } },
+					{ step: 'waitGone', target: { selector: siteConfig.x.unlike }, maxWaitMs: 5000 }
 				]
 			},
 			null,
@@ -339,6 +347,7 @@ function describeStructure(structure: string): string {
 		'A skeleton of what is on screen. Every text node that is not the label of a control has',
 		'been removed, along with every address and anything naming a person — so an element you',
 		'can see here with no words in it may well carry a post, and you are not being shown it.',
+		'The main part of the page comes first, what surrounds it after.',
 		'',
 		'Write your selectors against what is here.',
 		'',

@@ -110,6 +110,32 @@ test('deleteLikes takes likes back and gives none', async ({ page }) => {
 	expect(await wrong(page)).toEqual([]);
 });
 
+// The shape the assistant was shown for every list, and so the one most saved plans have.
+test('a saved plan that waits for its item goes through the whole list', async ({ page }) => {
+	await open(page);
+	await page.evaluate(() => {
+		const target = { selector: '[data-engagement-action="like"] button[aria-pressed="true"]' };
+		window.__cmp!.runPlan(
+			JSON.stringify({
+				requestId: 'r1',
+				waitAfterDelete: 20,
+				waitBetweenRetryDeleteAttempts: 20,
+				plan: {
+					kind: 'loop',
+					target,
+					steps: [
+						{ step: 'click', target },
+						{ step: 'waitGone', target, maxWaitMs: 1000 }
+					]
+				}
+			})
+		);
+	});
+
+	expect(await finished(page)).toBe(2);
+	expect(await wrong(page)).toEqual([]);
+});
+
 test('deleteFollowing unfollows and never follows', async ({ page }) => {
 	expect(await run(page, 'deleteFollowing', 'following')).toBe(2);
 	expect(await page.locator('li button[aria-haspopup="dialog"]').count()).toBe(0);

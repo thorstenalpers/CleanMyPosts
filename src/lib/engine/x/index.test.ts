@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getLoginStatus, getUserName } from './index';
 import { siteConfig } from '../config';
 
@@ -22,6 +22,36 @@ describe('X sign-in detection', () => {
 
 	it('reports signed out only when the page offers a way to sign in', () => {
 		document.body.innerHTML = '<a data-testid="loginButton">Sign in</a>';
+		expect(getUserName()).toBe('');
+		expect(getLoginStatus()).toBe('');
+	});
+
+	// X's rewritten web app carries none of the old test ids. A post's author is an @handle too.
+	it('reads the handle from the rail of the rewritten app, not from a post', () => {
+		document.body.innerHTML = `
+			<article role="none"><a href="/CNN"><span dir="ltr">@CNN</span></a></article>
+			<div data-app-frame-nav="">
+				<a href="/home" aria-label="Home"></a>
+				<button type="button" aria-haspopup="menu">
+					<span><span dir="ltr">3</span></span>
+					<span><span dir="auto">Thorsten @work</span><span dir="ltr">@thorsten</span></span>
+				</button>
+			</div>`;
+		expect(getUserName()).toBe('thorsten');
+		expect(getLoginStatus()).toBe('logged_in');
+	});
+
+	// Below about 500px the rail is an empty element and there is no account button at all.
+	it('takes the handle the page came with when a narrow window shows none', () => {
+		vi.stubGlobal('__INITIAL_DATA__', { viewerScreenName: 'thorsten' });
+		document.body.innerHTML = '<div data-app-frame-nav=""></div>';
+		expect(getUserName()).toBe('thorsten');
+		vi.unstubAllGlobals();
+	});
+
+	it('reports signed out on the landing page of the rewritten app', () => {
+		document.body.innerHTML =
+			'<a href="/i/jf/onboarding/web?mode=login&amp;redirect_after_login=%2F">Sign in</a>';
 		expect(getUserName()).toBe('');
 		expect(getLoginStatus()).toBe('');
 	});

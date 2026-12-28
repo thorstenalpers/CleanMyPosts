@@ -7,19 +7,14 @@ import {
 	postProgress,
 	waitForByScrolling
 } from '../dom';
-import { matchesAny, siteConfig } from '../config';
+import { siteConfig } from '../config';
 import type { RunParams } from '../protocol';
 import type { DeleteActionDefinition } from '../types';
-
-function isReplyByUser(article: Element, userName: string): boolean {
-	const userLink = article.querySelector(`a[href^="/${userName}"]`);
-	const repostMarker = article.querySelector('button[data-testid="unretweet"]');
-	return userLink !== null && repostMarker === null;
-}
+import { findDeleteEntry, isOwnPost, openMenuOf, pressTarget } from './post-menu';
 
 function findReplyArticle(userName: string): Element | undefined {
-	return Array.from(document.querySelectorAll("article[data-testid='tweet']")).find((article) =>
-		isReplyByUser(article, userName)
+	return Array.from(document.querySelectorAll(siteConfig.x.article)).find((article) =>
+		isOwnPost(article, userName)
 	);
 }
 
@@ -36,15 +31,19 @@ async function findCaretWithRetry(
 	return null;
 }
 
-async function tryClickDeleteMenuItem(attempts: number, baseDelay: number): Promise<boolean> {
+async function tryClickDeleteMenuItem(
+	caret: Element,
+	attempts: number,
+	baseDelay: number
+): Promise<boolean> {
 	for (let i = 0; i < attempts; i++) {
 		await delay(baseDelay * (i + 1));
-		for (const item of document.querySelectorAll(siteConfig.x.menuItem)) {
-			const span = item.querySelector('span');
-			if (span && matchesAny(span.innerText, siteConfig.x.deleteMenuText)) {
-				clickWithCursor(span);
-				return true;
-			}
+		const entry = findDeleteEntry([
+			...(openMenuOf(caret)?.querySelectorAll(siteConfig.x.menuItem) ?? [])
+		]);
+		if (entry) {
+			clickWithCursor(pressTarget(entry));
+			return true;
 		}
 	}
 	return false;
@@ -53,9 +52,7 @@ async function tryClickDeleteMenuItem(attempts: number, baseDelay: number): Prom
 async function tryConfirmDelete(attempts: number, baseDelay: number): Promise<boolean> {
 	for (let i = 0; i < attempts; i++) {
 		await delay(baseDelay * (i + 1));
-		const confirmBtn = document.querySelector<HTMLButtonElement>(
-			"button[data-testid='confirmationSheetConfirm']"
-		);
+		const confirmBtn = document.querySelector<HTMLButtonElement>(siteConfig.x.confirm);
 		if (isVisible(confirmBtn)) {
 			clickWithCursor(confirmBtn);
 			return true;
@@ -78,7 +75,7 @@ async function clickDeleteOnReply(
 	clickWithCursor(caret);
 	await delay(waitBetweenRetryDeleteAttempts);
 
-	if (!(await tryClickDeleteMenuItem(3, waitBetweenRetryDeleteAttempts))) return false;
+	if (!(await tryClickDeleteMenuItem(caret, 3, waitBetweenRetryDeleteAttempts))) return false;
 	return tryConfirmDelete(3, waitBetweenRetryDeleteAttempts);
 }
 

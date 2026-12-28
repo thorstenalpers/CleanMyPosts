@@ -208,7 +208,13 @@ async function readHandle(tabId: number, budgetMs = 15000): Promise<string> {
 		await delay(500);
 	} while (Date.now() < deadline);
 
-	throw new NotSignedIn('x');
+	const login = await ask<{ value?: string }>(tabId, {
+		kind: 'probe',
+		requestId: 'login',
+		what: 'loginStatus'
+	});
+	if (login.value === '') throw new NotSignedIn('x');
+	throw new Error('could not read your X handle off the page — reload it and try again');
 }
 
 /**
@@ -325,9 +331,10 @@ async function show(platform: Platform, action: Action): Promise<void> {
 			// Briefly, unlike a run: this click is how somebody gets to a page to sign in on, and
 			// making them watch fifteen seconds of nothing first is the opposite of that.
 			userName = await readHandle(tabId, 4000);
-		} catch {
+		} catch (error) {
+			if (!(error instanceof NotSignedIn)) throw error;
 			// `readHandle` has already left the tab on x.com/home, which is the page to sign in on.
-			await setState({ ...IDLE, platform, tabId, signedOut: 'x', message: 'not signed in to X' });
+			await setState({ ...IDLE, platform, tabId, signedOut: 'x', message: error.message });
 			return;
 		}
 	} else if (platform === 'x') {

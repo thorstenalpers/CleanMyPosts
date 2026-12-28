@@ -23,7 +23,7 @@ async function clickUnfollowButtonWithConfirm(
 	const btn = findUnfollowButton();
 	if (!isVisible(btn)) return false;
 
-	highlightElement(btn.closest('[data-testid="UserCell"]') ?? btn);
+	highlightElement(btn.closest<HTMLElement>('[data-testid="UserCell"], li') ?? btn);
 	clickWithCursor(btn);
 	await delay(waitBeforeTryClickDelete);
 

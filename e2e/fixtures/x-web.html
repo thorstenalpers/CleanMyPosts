@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="sv">
+	<head>
+		<meta charset="utf-8" />
+		<title>X, the rewritten web app</title>
+	</head>
+	<body>
+		<!-- Shaped after x-web as x.com served it on 2026-12-28: no test ids, a menu and a dialog that
+		     only exist while they are open, and toggles that do the opposite once they are off. In
+		     Swedish, which none of the engine's word lists cover. `?list=` picks the page. -->
+		<main>
+			<section><ul></ul></section>
+		</main>
+		<script>
+			// Whatever a run must never press ends up here.
+			window.__wrong = [];
+			const list = new URLSearchParams(location.search).get('list');
+			const root = document.querySelector('section');
+			let ids = 0;
+
+			const make = (html) => {
+				const box = document.createElement('template');
+				box.innerHTML = html.trim();
+				return box.content.firstElementChild;
+			};
+			const icon = (name) =>
+				`<span><svg ${name ? `data-icon="${name}"` : ''} width="16" height="16"></svg></span>`;
+
+			function openMenu(trigger, entries) {
+				const id = `menu-${++ids}`;
+				const menu = make(`<div role="menu" data-slot="xds-menu-content" id="${id}"></div>`);
+				for (const [name, label, act] of entries) {
+					const item = make(
+						`<div role="menuitem" data-slot="xds-menu-item">${icon(name)}<div>${label}</div></div>`
+					);
+					item.addEventListener('click', () => {
+						act();
+						trigger.setAttribute('aria-expanded', 'false');
+						trigger.removeAttribute('aria-controls');
+						setTimeout(() => menu.remove(), 100);
+					});
+					menu.append(item);
+				}
+				trigger.setAttribute('aria-expanded', 'true');
+				trigger.setAttribute('aria-controls', id);
+				document.body.append(menu);
+			}
+
+			function ask(label, act) {
+				const dialog = make(`<div role="dialog" data-slot="xds-modal-surface">
+					<div data-slot="xds-modal-footer"><div data-slot="xds-modal-footer-actions">
+						<button data-slot="xds-button" class="x-button bg-btn-secondary">Avbryt</button>
+						<button data-slot="xds-button" class="x-button bg-btn-destructive hover:bg-btn-destructive-hover">${label}</button>
+					</div></div></div>`);
+				const [cancel, confirm] = dialog.querySelectorAll('button');
+				const close = () => {
+					dialog.setAttribute('data-closed', '');
+					setTimeout(() => dialog.remove(), 200);
+				};
+				cancel.addEventListener('click', close);
+				confirm.addEventListener('click', () => {
+					if (dialog.hasAttribute('data-closed')) window.__wrong.push('closed dialog');
+					act();
+					close();
+				});
+				document.body.append(dialog);
+			}
+
+			const wrong = (what) => () => window.__wrong.push(what);
+
+			function post({ name, author, text = '', reposted = false, liked = false }) {
+				const el = make(`<div role="article" data-post="${name}"><article role="none">
+					<div id="p${++ids}-author"><a href="/${author}"><span dir="ltr">@${author}</span></a></div>
+					<button data-slot="xds-menu-trigger" aria-haspopup="menu" aria-expanded="false" aria-label="Mer">…</button>
+					<div>${text}</div>
+					<div data-engagement-action="retweet"><button data-slot="xds-menu-trigger" aria-haspopup="menu"
+						aria-expanded="false" aria-pressed="${reposted}">${icon('')}</button></div>
+					<div data-engagement-action="like"><button aria-pressed="${liked}">${icon('')}</button></div>
+					<button data-slot="xds-menu-trigger" data-engagement-action="share" aria-haspopup="menu">${icon('')}</button>
+				</article></div>`);
+				const [more, repost, like, share] = el.querySelectorAll('button');
+				const own = author === 'testuser';
+				more.addEventListener('click', () =>
+					openMenu(
+						more,
+						own
+							? [
+									['icon-pin', 'Fäst på din profil', wrong('pin')],
+									['icon-trashcan', 'Ta bort', () => ask('Ta bort', () => el.remove())]
+								]
+							: [
+									['icon-person-follow', `Följ @${author}`, wrong('follow')],
+									['icon-block', `Blockera @${author}`, wrong('block')]
+								]
+					)
+				);
+				repost.addEventListener('click', () => {
+					const on = repost.getAttribute('aria-pressed') === 'true';
+					openMenu(repost, [
+						[
+							'',
+							on ? 'Ångra återpublicering' : 'Återpublicera',
+							() => {
+								if (!on) window.__wrong.push('repost');
+								repost.setAttribute('aria-pressed', String(!on));
+							}
+						],
+						['icon-edit-line', 'Citera', wrong('quote')]
+					]);
+				});
+				like.addEventListener('click', () => {
+					const on = like.getAttribute('aria-pressed') === 'true';
+					if (!on) window.__wrong.push('like');
+					like.setAttribute('aria-pressed', String(!on));
+				});
+				share.addEventListener('click', wrong('share'));
+				root.append(el);
+			}
+
+			function account(handle, followed) {
+				const row = make(`<li><a href="/${handle}"><span dir="ltr">@${handle}</span></a></li>`);
+				const show = (on) => {
+					row.querySelector('button')?.remove();
+					const button = make(
+						on
+							? `<button data-slot="xds-button" aria-haspopup="dialog" aria-label="Sluta följa @${handle}">Följer</button>`
+							: `<button data-slot="xds-button" aria-label="Följ @${handle}">Följ</button>`
+					);
+					button.addEventListener('click', on ? () => ask('Sluta följa', () => show(false)) : wrong('follow'));
+					row.append(button);
+				};
+				show(followed);
+				root.querySelector('ul').append(row);
+			}
+
+			const mention = '<a href="/testuser">@testuser</a>';
+			if (list === 'following') {
+				account('one', true);
+				account('stranger', false);
+				account('two', true);
+			} else {
+				post({ name: 'mention', author: 'brasil', text: mention });
+				post({ name: 'repost', author: 'stranger', reposted: true, liked: true });
+				post({ name: 'own-1', author: 'testuser' });
+				post({ name: 'repost-2', author: 'stranger', reposted: true });
+				post({ name: 'own-2', author: 'testuser', liked: true });
+			}
+		</script>
+	</body>
+</html>

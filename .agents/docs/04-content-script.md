@@ -132,6 +132,30 @@ because this is code that will run inside their signed-in session.
 at webview creation and pushed into already-loaded pages from `settings::set`, because the
 watcher is polling while the user flips it.
 
+## X's two web apps
+
+X replaced its web app with `x-web` (first seen 2026-12-28). It has no `data-testid` at all, so
+each X selector in `config.ts` lists the old markup first and the new one last. What the new one
+is matched by, none of it translated:
+
+| Control          | Marker                                                               |
+| ---------------- | -------------------------------------------------------------------- |
+| Author of a post | the element whose id ends in `-author`                               |
+| ⌄ on a post      | `data-slot="xds-menu-trigger"` outside any `data-engagement-action`  |
+| "Delete" in it   | an icon named `icon-trashcan…`; the wording only if there is none    |
+| Confirm          | the `bg-btn-destructive` button in `xds-modal-footer-actions`        |
+| Like, repost     | `data-engagement-action` around a button with `aria-pressed="true"`  |
+| "Undo repost"    | the one menu entry whose icon has no `data-icon`                     |
+| "Following"      | `aria-haspopup="dialog"`: unfollowing asks first, following does not |
+
+**A toggle does the opposite once it is off.** The same button likes again, the same menu entry
+reposts again. A selector for one of them must only match the state that is switched on.
+
+**A menu belongs to its button.** The previous one stays on the page while it closes, so
+`openMenuOf` goes by the button's `aria-controls` and never by the first menu found.
+
+`e2e/fixtures/x-web.html` models all of this and records every press a run must not make.
+
 ## Who is signed in
 
 X and YouTube are told apart by the page's own host — one script is injected into both, and
@@ -142,8 +166,10 @@ render one. A page showing neither reports `unknown` rather than signed out, so 
 never reads as a sign-out.
 
 Those three selectors live in `config.ts` with the rest, which makes a `data-testid` X renames
-a one-line patch instead of a release. Each change of state is written to the log, so a user
-can see whether their sign-in reached the app at all.
+a one-line patch instead of a release. X's rewritten web app (`x-web`, first seen 2026-12-28) has
+no `data-testid` on any of them, so each also carries an entry for its markup: the handle is the
+`span[dir="ltr"]` in the account button inside `[data-app-frame-nav]`. Each change of state is
+written to the log, so a user can see whether their sign-in reached the app at all.
 
 ## The pointer
 

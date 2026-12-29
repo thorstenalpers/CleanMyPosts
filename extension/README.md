@@ -78,6 +78,16 @@ what makes MV3 stopping the worker mid-run harmless. Every progress report wakes
 Stopping reloads the tab. The engine has no way to interrupt a run, so taking the page away is
 what ends it, the same way closing the tab ends a standalone script.
 
+**A stop has to outlive the reload it causes.** A round that is still loading its page waits for
+exactly that event, and took the stop's reload for its own. So each run has a `runId`, a stop
+removes it from `storage.session` before it reloads anything, and the worker looks for it after
+every wait and before every order to delete.
+
+**A run that loses its page has to say so.** It goes with the page when the tab is closed or
+sent somewhere else, and no `done` ever comes. `content.ts` reports it on `pagehide`, the worker
+listens for the tab closing, and a page the browser brings back on "Back" is reloaded, because
+the run would come back with it.
+
 ## Fixing a selector without a build
 
 Open the console on the platform tab — `__cmp` is right there, the same as in the app:

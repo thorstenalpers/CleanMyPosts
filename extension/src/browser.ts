@@ -50,6 +50,7 @@ interface BrowserApi {
 			addListener(callback: TabListener): void;
 			removeListener(callback: TabListener): void;
 		};
+		onRemoved: { addListener(callback: (tabId: number) => void): void };
 	};
 	scripting: {
 		executeScript<R>(injection: {

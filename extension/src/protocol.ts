@@ -11,6 +11,8 @@ export type Action = XAction | YouTubeAction;
 
 export interface RunState {
 	status: 'idle' | 'preparing' | 'running' | 'done' | 'error';
+	/** Which run this is. Gone after a stop, which is how one still loading a page finds out. */
+	runId?: string;
 	platform?: Platform;
 	action?: Action;
 	tabId?: number;

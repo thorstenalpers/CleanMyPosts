@@ -100,6 +100,80 @@ describe('the page structure that is sent', () => {
 		expect(out.length).toBeLessThan(26000);
 	});
 
+	// X's rewritten web app has no test ids; these are what its controls are told apart by.
+	it('carries what marks a control on a page without test ids', () => {
+		const out = structure(
+			'<div data-engagement-action="like"><button data-slot="xds-menu-trigger" aria-haspopup="menu" aria-pressed="true"></button></div>' +
+				'<div role="menuitem"><span><svg data-icon="icon-trashcan"></svg></span></div>'
+		);
+
+		expect(out).toContain('data-engagement-action="like"');
+		expect(out).toContain('data-slot="xds-menu-trigger"');
+		expect(out).toContain('aria-haspopup="menu"');
+		expect(out).toContain('aria-pressed="true"');
+		expect(out).toContain('<svg data-icon="icon-trashcan">');
+	});
+
+	it('carries the name of an icon and nothing else of it', () => {
+		const out = structure(
+			'<button><svg data-icon="icon-block" class="size-4" id="s1" aria-label="Verified"><title>Jane Doe</title><path d="M1 2"></path></svg></button>' +
+				'<button><svg class="size-5"><path d="M3 4"></path></svg></button>'
+		);
+
+		expect(out.match(/<svg.*/g)).toEqual(['<svg data-icon="icon-block">']);
+		expect(out).not.toMatch(/path|title|Jane Doe|Verified|size-/);
+	});
+
+	// X's old app put the account into the test id of its avatars and follow buttons.
+	it('drops an attribute whole once its value names somebody or something', () => {
+		const out = structure(
+			[
+				'<div data-slot="card-@someone"></div>',
+				'<div data-engagement-action="https://x.com/someone"></div>',
+				'<button data-testid="1899234723409817-unfollow"></button>',
+				'<p id="post-a91f3c0de8b7145926ff"></p>',
+				'<i><svg data-icon="icon-1899234723409817"></svg></i>'
+			].join('')
+		);
+
+		expect(out).not.toMatch(/someone|1899234723409817|a91f3c0de8b7145926ff/);
+		expect(out).not.toContain('svg');
+		expect(out).toContain('<button>');
+		expect(out).toContain('<p>');
+	});
+
+	// Whose name it is, what the video is called, where the shortened address leads.
+	it('leaves behind what a link says, unless it is navigation or a tab', () => {
+		const out = structure(
+			'<nav><a href="/home" aria-label="Home">Start</a></nav><a role="tab">Replies</a>' +
+				'<article><a href="/jane" aria-label="Jane Doe">Jane Doe</a><a href="/x">cnn.it/49PYIB5</a>' +
+				'<div role="link">My holiday</div><button>Show more</button></article>'
+		);
+
+		expect(out).toContain('aria-label="Home"');
+		expect(out).toContain('Start');
+		expect(out).toContain('Replies');
+		expect(out).toContain('Show more');
+		expect(out).not.toMatch(/Jane|cnn\.it|holiday/);
+	});
+
+	// On x.com the rail alone used up the budget, and a post's buttons sit some twenty deep.
+	it('reaches the controls of a post past a long menu and a deep page', () => {
+		const wrap = (depth: number, inner: string): string =>
+			'<div>'.repeat(depth) + inner + '</div>'.repeat(depth);
+		const out = structure(
+			`<nav>${'<a class="one two three four"><span>Entry</span></a>'.repeat(600)}</nav>` +
+				wrap(
+					4,
+					`<main>${wrap(18, '<div data-engagement-action="like"><button></button></div>')}</main>`
+				)
+		);
+
+		expect(out).toContain('data-engagement-action="like"');
+		expect(out.match(/<main>/g)).toHaveLength(1);
+		expect(out).toContain('<nav>');
+	});
+
 	it('leaves script and style content out entirely', () => {
 		const out = structure('<script>window.token = "abc";</script><style>.x{color:red}</style>');
 

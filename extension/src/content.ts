@@ -17,7 +17,7 @@ import {
 	send
 } from './page-protocol';
 import type { PageAnswer, PageCommand } from './page-protocol';
-import type { ContentReport } from './protocol';
+import type { ContentReport, HostMessage } from './protocol';
 
 /**
  * Also to this tab's console, `debug` and markup dumps included.
@@ -42,12 +42,26 @@ function toConsole(message: ContentMessage): void {
 	}
 }
 
-receive<ContentMessage>(REPORT_EVENT, (message) => {
+let running = false;
+
+function report(message: ContentMessage): void {
+	if (message.type === 'done' || message.type === 'error') running = false;
 	toConsole(message);
 	// The worker may be asleep between two progress ticks; a rejected send is that and not a
 	// reason to stop deleting, so it is swallowed rather than thrown into the run.
-	const report: ContentReport = { kind: 'content', message };
-	void browser.runtime.sendMessage(report).catch(() => {});
+	void browser.runtime
+		.sendMessage({ kind: 'content', message } satisfies ContentReport)
+		.catch(() => {});
+}
+
+receive<ContentMessage>(REPORT_EVENT, report);
+
+// The run lives in this page and goes with it, and nobody else notices.
+window.addEventListener('pagehide', () => {
+	if (!running) return;
+	report({ type: 'error', requestId: '', message: 'the page was left before the run was done' });
+	// Going back can bring this very page back, run and all, after the popup has called it over.
+	window.addEventListener('pageshow', () => location.reload(), { once: true });
 });
 
 const pending = new Map<string, (answer: PageAnswer) => void>();
@@ -82,7 +96,8 @@ function command(message: unknown): Promise<PageAnswer> {
 	});
 }
 
-browser.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
+browser.runtime.onMessage.addListener((message: HostMessage, _sender, sendResponse) => {
+	if (message.kind === 'run') running = true;
 	void command(message).then((answer) =>
 		sendResponse(answer.error ? { error: answer.error } : answer.value)
 	);

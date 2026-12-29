@@ -105,6 +105,22 @@ or the shell UI.
 `main` is protected, direct pushes are blocked, the build status must be green.
 Branches: `feature/<name>`, `fix/<name>`, `release/vX.Y.Z`.
 
+## Release notes
+
+`release-notes/vX.Y.Z.md` is written by hand once per release. `Deploy Release` reads it as
+the body of the GitHub release and as `notes` in `latest.json`, which is what an installed app
+puts in front of the user in the update dialog — so it describes what changed for them, not
+what changed in the tree.
+
+Dependabot pull requests therefore do not carry one. Their bumps are collected when the
+release is cut:
+
+```bash
+git log <last tag>..HEAD --oneline --grep "^Bump"
+```
+
+and become a single line, or nothing at all when no dependency reached the user.
+
 ## Release signing
 
 `Deploy Release` builds the NSIS installer and signs the updater artifact with the minisign

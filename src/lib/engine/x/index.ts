@@ -23,8 +23,14 @@ export function getUserName(): string {
 	// The nav rail drops the profile link at narrow widths and on some routes, while the
 	// account button survives both. Without a handle no X url can be built at all, so it is
 	// worth a second look before calling the user signed out.
-	const account = document.querySelector(siteConfig.x.accountSwitcher);
-	return /@(\w+)/.exec(account?.textContent ?? '')?.[1] ?? '';
+	for (const account of document.querySelectorAll(siteConfig.x.accountSwitcher)) {
+		const handle = /@(\w+)/.exec(account.textContent ?? '')?.[1];
+		if (handle) return handle;
+	}
+
+	// The rewritten app draws no account button in a narrow window, but ships the handle along.
+	const page = window as { __INITIAL_DATA__?: { viewerScreenName?: string } };
+	return page.__INITIAL_DATA__?.viewerScreenName ?? '';
 }
 
 export function getLoginStatus(): string {

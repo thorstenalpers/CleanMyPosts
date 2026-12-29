@@ -9,9 +9,10 @@ import {
 	postProgress,
 	waitForByScrolling
 } from '../dom';
-import { matchesAny, siteConfig } from '../config';
+import { siteConfig } from '../config';
 import type { RunParams } from '../protocol';
 import type { DeleteActionDefinition } from '../types';
+import { findDeleteEntry, isOwnPost, openMenuOf, pressTarget } from './post-menu';
 
 /**
  * The ⌄ on a post the signed-in user actually wrote.
@@ -20,9 +21,6 @@ import type { DeleteActionDefinition } from '../types';
  * posts: a repost renders the *original* author's post, caret and all, and that menu has no
  * "Delete" in it — it has "Report post" and "Block". Opening it was at best a dead end and at
  * worst one click away from an action against someone else.
- *
- * A post counts as the user's when it links to their profile and carries no repost marker,
- * which is the same test `replies.ts` has always applied.
  */
 function findOwnPostCaret(userName: string): Element | null {
 	if (!userName) {
@@ -33,36 +31,32 @@ function findOwnPostCaret(userName: string): Element | null {
 	}
 
 	for (const article of document.querySelectorAll(siteConfig.x.article)) {
-		const byUser = article.querySelector(`a[href^="/${userName}"]`) !== null;
-		const reposted = article.querySelector(siteConfig.x.unretweet) !== null;
-		if (!byUser || reposted) continue;
+		if (!isOwnPost(article, userName)) continue;
 
-		const caret = article.querySelector<HTMLElement>('button[data-testid="caret"]');
+		const caret = article.querySelector<HTMLElement>(siteConfig.x.articleCaret);
 		if (caret) return caret;
 	}
 	return null;
 }
 
-async function tryClickDeleteMenuItem(): Promise<boolean> {
+async function tryClickDeleteMenuItem(caret: Element): Promise<boolean> {
 	const delays = [100, 200, 300, 500, 500, 500, 500, 500, 1000, 1000];
 
 	for (const ms of delays) {
 		await delay(ms);
 
-		const menu = document.querySelector<HTMLElement>(siteConfig.x.menu);
+		const menu = openMenuOf(caret);
 		if (!menu || menu.style.display === 'none') continue;
 
 		const items = [...menu.querySelectorAll(siteConfig.x.menuItem)];
 
-		// The wording decides. Red used to decide on its own, and X paints more than one entry
-		// red — "Report post" and "Block" among them — so on any post that was not the user's
-		// own, the colour test could pick an action against somebody else.
-		for (const item of items) {
-			const span = item.querySelector('span');
-			if (span && matchesAny(span.textContent ?? '', siteConfig.x.deleteMenuText)) {
-				clickWithCursor(span);
-				return true;
-			}
+		// The icon or the wording decides. Red used to decide on its own, and X paints more than
+		// one entry red — "Report post" and "Block" among them — so on any post that was not the
+		// user's own, the colour test could pick an action against somebody else.
+		const entry = findDeleteEntry(items);
+		if (entry) {
+			clickWithCursor(pressTarget(entry));
+			return true;
 		}
 
 		// Only once the menu is fully there and still nothing matched: the user's language is
@@ -126,7 +120,7 @@ async function clickDeleteOnPost(
 	clickWithCursor(caret as HTMLElement);
 	await delay(waitBetweenRetryDeleteAttempts);
 
-	if (!(await tryClickDeleteMenuItem())) return false;
+	if (!(await tryClickDeleteMenuItem(caret))) return false;
 	return confirmDelete();
 }
 

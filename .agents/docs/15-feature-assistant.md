@@ -89,6 +89,11 @@ which is a model's decision. `once` runs the steps a single time and needs no ta
 the shape of opening a page or dismissing a banner: neither has anything to exhaust, so the
 loop would never know it had finished.
 
+`waitGone` waits for what a click of the round landed in — the button itself, its row, a dialog —
+to leave or to stop matching, and not for everything like it: on a list, "nothing matches any
+more" is only true once the list is empty. Where no click landed in anything the step names, it
+does wait until nothing matches.
+
 `navigate` is allowed only on the hosts the injected script is allowed into, https only, whole
 hosts and never substrings. A step that could point a signed-in session at any address is not a
 step in a plan; it is a way out of the app.

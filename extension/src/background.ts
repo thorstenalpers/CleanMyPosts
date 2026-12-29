@@ -71,6 +71,29 @@ async function setState(state: RunState): Promise<void> {
 	notify({ kind: 'state', state });
 }
 
+/** What a run ends with that was stopped while it waited. Nothing to report: the stop has. */
+class Stopped extends Error {}
+
+/** After every wait of a run. Without it the page a stop reloads is the next one it deletes on. */
+async function throwIfStopped(run: RunState): Promise<void> {
+	if ((await getState()).runId !== run.runId) throw new Stopped('stopped');
+}
+
+/** Ends the run with what went wrong, and does nothing when there is none. */
+async function fail(error: unknown): Promise<void> {
+	if (error instanceof Stopped) return;
+	const state = await getState();
+	if (state.status !== 'preparing' && state.status !== 'running') return;
+	await setState({
+		...state,
+		status: 'error',
+		message: error instanceof Error ? error.message : String(error),
+		signedOut: error instanceof NotSignedIn ? error.platform : undefined,
+		userName: undefined,
+		queue: []
+	});
+}
+
 async function getLines(): Promise<string[]> {
 	const stored = await browser.storage.session.get(LOG_KEY);
 	return (stored[LOG_KEY] as string[] | undefined) ?? [];
@@ -123,15 +146,20 @@ async function navigate(tabId: number, url: string): Promise<void> {
 	const current = await browser.tabs.get(tabId).catch(() => undefined);
 	const same = current?.url === url;
 
-	return new Promise((resolve) => {
+	return new Promise((resolve, reject) => {
 		function onUpdated(id: number, info: TabChangeInfo): void {
 			if (id !== tabId || info.status !== 'complete') return;
 			browser.tabs.onUpdated.removeListener(onUpdated);
 			resolve();
 		}
 		browser.tabs.onUpdated.addListener(onUpdated);
-		if (same) void browser.tabs.reload(tabId);
-		else void browser.tabs.update(tabId, { url });
+		const load: Promise<unknown> = same
+			? browser.tabs.reload(tabId)
+			: browser.tabs.update(tabId, { url });
+		load.catch((error: Error) => {
+			browser.tabs.onUpdated.removeListener(onUpdated);
+			reject(error);
+		});
 	});
 }
 
@@ -141,8 +169,14 @@ async function navigate(tabId: number, url: string): Promise<void> {
  * `status: 'complete'` fires before a `document_idle` script is guaranteed to have registered
  * its listener, and on both platforms the page keeps building after load anyway.
  */
-async function ask<T>(tabId: number, message: HostMessage, attempts = 20): Promise<T> {
+async function ask<T>(
+	tabId: number,
+	message: HostMessage,
+	run?: RunState,
+	attempts = 20
+): Promise<T> {
 	for (let i = 0; i < attempts; i++) {
+		if (run) await throwIfStopped(run);
 		try {
 			const answer = await browser.tabs.sendMessage<T & { error?: string }>(tabId, message);
 			// The content script answers rather than rejects when the page world is not up yet, so
@@ -208,7 +242,13 @@ async function readHandle(tabId: number, budgetMs = 15000): Promise<string> {
 		await delay(500);
 	} while (Date.now() < deadline);
 
-	throw new NotSignedIn('x');
+	const login = await ask<{ value?: string }>(tabId, {
+		kind: 'probe',
+		requestId: 'login',
+		what: 'loginStatus'
+	});
+	if (login.value === '') throw new NotSignedIn('x');
+	throw new Error('could not read your X handle off the page — reload it and try again');
 }
 
 /**
@@ -241,21 +281,22 @@ async function start(platform: Platform, actions: Action[]): Promise<void> {
 	// string, and treating that as a known handle would build every X url without one.
 	const known = (await getState()).userName;
 	await browser.storage.session.set({ [LOG_KEY]: [] });
-	await setState({ ...IDLE, status: 'preparing', platform, queue: actions });
+	const run: RunState = {
+		...IDLE,
+		status: 'preparing',
+		runId: crypto.randomUUID(),
+		platform,
+		queue: actions
+	};
+	await setState(run);
 
 	const tabId = await openTab(platform);
+	await setState({ ...run, tabId });
 	const userName = platform === 'x' ? known || (await readHandle(tabId)) : '';
 	const sessionIndex = platform === 'youtube' ? await readSessionIndex(tabId) : undefined;
 
-	await setState({
-		...IDLE,
-		status: 'preparing',
-		platform,
-		tabId,
-		userName,
-		sessionIndex,
-		queue: actions
-	});
+	await throwIfStopped(run);
+	await setState({ ...run, tabId, userName, sessionIndex });
 	await runNext();
 }
 
@@ -294,19 +335,24 @@ async function runNext(): Promise<void> {
 		});
 		if (answer.value === '') throw new NotSignedIn('youtube');
 	}
+	await throwIfStopped(state);
 	await setState({ ...state, status: 'running', action, queue: rest, deletedCount: 0 });
 
-	await ask(state.tabId, {
-		kind: 'run',
-		platform: state.platform,
-		action,
-		params: {
-			requestId: action,
-			waitAfterDelete: timeouts.waitAfterDelete,
-			waitBetweenRetryDeleteAttempts: timeouts.waitBetweenRetryDeleteAttempts,
-			userName: state.userName
-		}
-	});
+	await ask(
+		state.tabId,
+		{
+			kind: 'run',
+			platform: state.platform,
+			action,
+			params: {
+				requestId: action,
+				waitAfterDelete: timeouts.waitAfterDelete,
+				waitBetweenRetryDeleteAttempts: timeouts.waitBetweenRetryDeleteAttempts,
+				userName: state.userName
+			}
+		},
+		state
+	);
 }
 
 /**
@@ -325,9 +371,10 @@ async function show(platform: Platform, action: Action): Promise<void> {
 			// Briefly, unlike a run: this click is how somebody gets to a page to sign in on, and
 			// making them watch fifteen seconds of nothing first is the opposite of that.
 			userName = await readHandle(tabId, 4000);
-		} catch {
+		} catch (error) {
+			if (!(error instanceof NotSignedIn)) throw error;
 			// `readHandle` has already left the tab on x.com/home, which is the page to sign in on.
-			await setState({ ...IDLE, platform, tabId, signedOut: 'x', message: 'not signed in to X' });
+			await setState({ ...IDLE, platform, tabId, signedOut: 'x', message: error.message });
 			return;
 		}
 	} else if (platform === 'x') {
@@ -347,11 +394,14 @@ async function show(platform: Platform, action: Action): Promise<void> {
  *
  * The loop lives in the page and the engine exposes no way to interrupt it, so taking the page
  * away is what ends it — the same thing closing the tab does for the standalone scripts.
+ *
+ * The state goes first. A round that is still loading its page would otherwise take the reload
+ * for its own, and a tab that is already gone would keep the stop from being written at all.
  */
 async function stop(): Promise<void> {
-	const state = await getState();
-	if (state.tabId) await browser.tabs.reload(state.tabId);
+	const { tabId } = await getState();
 	await setState({ ...IDLE, message: 'stopped' });
+	if (tabId) await browser.tabs.reload(tabId).catch(() => {});
 }
 
 async function relay(message: ContentReport['message']): Promise<void> {
@@ -364,6 +414,9 @@ async function relay(message: ContentReport['message']): Promise<void> {
 	}
 
 	const state = await getState();
+	// A page still has a report on its way out when the stop reloads it.
+	if (state.status !== 'running') return;
+
 	if (message.type === 'progress') {
 		await setState({ ...state, status: 'running', deletedCount: message.deletedCount });
 		return;
@@ -407,7 +460,7 @@ async function relay(message: ContentReport['message']): Promise<void> {
 browser.runtime.onMessage.addListener(
 	(message: PopupMessage | ContentReport, _sender, sendResponse) => {
 		if (message.kind === 'content') {
-			void relay(message.message);
+			void relay(message.message).catch(fail);
 			return;
 		}
 
@@ -435,13 +488,15 @@ browser.runtime.onMessage.addListener(
 		}
 
 		void start(message.platform, message.actions)
-			.then(() => sendResponse({ ok: true }))
-			.catch((error: unknown) => {
-				const text = error instanceof Error ? error.message : String(error);
-				const signedOut = error instanceof NotSignedIn ? error.platform : undefined;
-				void setState({ ...IDLE, status: 'error', message: text, signedOut });
-				sendResponse({ ok: false, error: text });
-			});
+			.catch(fail)
+			.then(() => sendResponse({ ok: true }));
 		return true;
 	}
 );
+
+/** The run went with the tab, and no page is left to say so. */
+browser.tabs.onRemoved.addListener((tabId) => {
+	void getState().then((state) => {
+		if (state.tabId === tabId) return fail(new Error('the tab was closed before the run was done'));
+	});
+});

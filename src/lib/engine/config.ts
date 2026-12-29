@@ -51,6 +51,8 @@ export interface SiteConfig {
 		articleCaret: string;
 		/** One post in the timeline. Also what "the list is empty" is decided on. */
 		article: string;
+		/** Who wrote it, inside the article. Without one the whole article is searched. */
+		author: string;
 		/** The menu that ⌄ opens, and one entry in it. */
 		menu: string;
 		menuItem: string;
@@ -64,7 +66,10 @@ export interface SiteConfig {
 		 * a substring, so a short stem covers the sentence around it.
 		 */
 		deleteMenuText: string[];
+		/** The bin on that entry. The same in every language, so it is asked before the wording. */
+		deleteMenuIcon: string;
 		confirm: string;
+		/** Only ever a control that is switched on: pressing the other kind likes or reposts. */
 		unretweet: string;
 		unretweetConfirm: string;
 		unlike: string;
@@ -124,22 +129,46 @@ export const siteConfig: SiteConfig = {
 	autoConsent: true,
 	x: {
 		profileLink: 'a[data-testid="AppTabBar_Profile_Link"]',
-		accountSwitcher: '[data-testid="SideNav_AccountSwitcher_Button"]',
-		signedOut:
-			'[data-testid="loginButton"], [data-testid="signupButton"], [data-testid="LoginForm_Login_Button"]',
+		// X's rewritten web app has no test ids. Where a selector lists more than one, the last is its.
+		accountSwitcher:
+			'[data-testid="SideNav_AccountSwitcher_Button"], [data-app-frame-nav] button span[dir="ltr"]',
+		signedOut: [
+			'[data-testid="loginButton"]',
+			'[data-testid="signupButton"]',
+			'[data-testid="LoginForm_Login_Button"]',
+			'a[href*="/onboarding/web?mode=login"]'
+		].join(', '),
 		caret: "div[data-testid='primaryColumn'] section button[data-testid='caret']",
 		// By test id, with the English label only as a last resort: `aria-label` is translated,
 		// so matching it alone meant this never worked on a non-English account.
-		articleCaret: 'button[data-testid="caret"], button[aria-label="More"]',
+		articleCaret: [
+			'button[data-testid="caret"]',
+			'button[aria-label="More"]',
+			'button[data-slot="xds-menu-trigger"]:not([data-engagement-action]):not([data-engagement-action] *)'
+		].join(', '),
 		article: 'article',
+		author: '[id$="-author"]',
 		menu: '[role="menu"]',
 		menuItem: '[role="menuitem"]',
 		deleteMenuText: [...DELETE_WORDS],
-		confirm: "button[data-testid='confirmationSheetConfirm']",
-		unretweet: 'button[data-testid="unretweet"]',
-		unretweetConfirm: 'div[role="menuitem"][data-testid="unretweetConfirm"]',
-		unlike: 'button[data-testid="unlike"]',
-		unfollow: 'button[data-testid$="-unfollow"]'
+		deleteMenuIcon: '[data-icon^="icon-trashcan"]',
+		// By colour as well as by place: the last button of some other sheet may well buy something.
+		confirm: [
+			'button[data-testid="confirmationSheetConfirm"]',
+			'[data-slot="xds-modal-surface"]:not([data-closed]) [data-slot="xds-modal-footer-actions"] button[class*="bg-btn-destructive"]'
+		].join(', '),
+		unretweet:
+			'button[data-testid="unretweet"], [data-engagement-action="retweet"] button[aria-pressed="true"]',
+		// The one entry in that menu whose icon has no name.
+		unretweetConfirm: [
+			'div[role="menuitem"][data-testid="unretweetConfirm"]',
+			'[data-slot="xds-menu-item"]:not(:has([data-icon]))'
+		].join(', '),
+		unlike:
+			'button[data-testid="unlike"], [data-engagement-action="like"] button[aria-pressed="true"]',
+		// "Following" asks before it acts and "Follow" does not, which no translation changes.
+		unfollow:
+			'button[data-testid$="-unfollow"], main section li button[data-slot="xds-button"][aria-haspopup="dialog"]'
 	},
 	youtube: {
 		signedIn: [
